@@ -48,17 +48,28 @@ export function keyboard(rows: InlineButton[][]) {
   return { inline_keyboard: rows };
 }
 
+/** Persistent keyboard shown under the message input field. */
+export function replyKeyboard(rows: string[][]) {
+  return {
+    keyboard: rows.map((row) => row.map((text) => ({ text }))),
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: "Write a message...",
+  };
+}
+
 export async function sendMessage(
   chatId: number | string,
   text: string,
   rows?: InlineButton[][],
+  replyMarkup?: Record<string, unknown>,
 ) {
   return telegramCall("sendMessage", {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
-    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+    ...(replyMarkup ? { reply_markup: replyMarkup } : rows ? { reply_markup: keyboard(rows) } : {}),
   });
 }
 
@@ -87,4 +98,19 @@ export async function answerCallback(callbackQueryId: string, text?: string) {
 
 export async function getBotInfo() {
   return telegramCall<{ username: string; first_name: string; id: number }>("getMe", {});
+}
+
+/** Commands shown in the "/" list and in the Menu button next to the input field. */
+export async function setCommands(
+  commands: { command: string; description: string }[],
+  languageCode?: string,
+) {
+  return telegramCall("setMyCommands", {
+    commands,
+    ...(languageCode ? { language_code: languageCode } : {}),
+  });
+}
+
+export async function setMenuButtonCommands() {
+  return telegramCall("setChatMenuButton", { menu_button: { type: "commands" } });
 }

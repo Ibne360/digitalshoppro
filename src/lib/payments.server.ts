@@ -1,0 +1,161 @@
+/**
+ * Payment methods + crypto auto-reconciliation. Server-only.
+ */
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { sendMessage } from "./telegram.server";
+
+const USDT_BEP20_CONTRACT = "0x55d398326f99059ff775485246999027b3197955";
+
+export async function settings(keys: string[]) {
+  const { data } = await supabaseAdmin.from("bot_settings").select("key,value").in("key", keys);
+  const out: Record<string, string> = {};
+  for (const row of data ?? []) out[row.key as string] = (row.value as string) ?? "";
+  return out;
+}
+
+export async function paymentConfig() {
+  return settings([
+    "bkash_number",
+    "nagad_number",
+    "usdt_bep20_address",
+    "binance_pay_id",
+    "usdt_rate_bdt",
+    "referral_commission_percent",
+  ]);
+}
+
+/** Creates a unique-amount crypto intent so incoming transfers can be matched automatically. */
+export async function createCryptoIntent(
+  telegramId: number,
+  provider: "binance" | "bep20",
+  amount: number,
+) {
+  const cfg = await paymentConfig();
+  const cents = Math.floor(Math.random() * 90) + 10; // .10 - .99 fingerprint
+  const unique = Number((Math.floor(amount) + cents / 100).toFixed(2));
+  const address = provider === "bep20" ? cfg.usdt_bep20_address : cfg.binance_pay_id;
+
+  const { data, error } = await supabaseAdmin
+    .from("crypto_payments")
+    .insert({
+      telegram_id: telegramId,
+      provider,
+      expected_amount: amount,
+      unique_amount: unique,
+      address,
+      status: "pending",
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return { intent: data, address, unique };
+}
+
+export async function creditWallet(
+  telegramId: number,
+  amount: number,
+  method: string,
+  reference: string,
+) {
+  const { data: user } = await supabaseAdmin
+    .from("bot_users")
+    .select("balance")
+    .eq("telegram_id", telegramId)
+    .maybeSingle();
+  if (!user) return null;
+  const next = Number(user.balance) + amount;
+  await supabaseAdmin.from("bot_users").update({ balance: next }).eq("telegram_id", telegramId);
+  await supabaseAdmin.from("transactions").insert({
+    telegram_id: telegramId,
+    amount,
+    kind: "deposit",
+    method,
+    status: "completed",
+    reference,
+  });
+  await sendMessage(
+    telegramId,
+    `✅ Deposit confirmed: <b>${amount.toFixed(2)} USDT</b>\n💰 New balance: <b>${next.toFixed(2)} USDT</b>`,
+  ).catch(() => undefined);
+  return next;
+}
+
+/**
+ * Polls the BSC chain for incoming USDT (BEP20) transfers to the store wallet
+ * and credits any pending intent whose unique amount matches.
+ */
+export async function reconcileBep20() {
+  const apiKey = process.env.BSCSCAN_API_KEY;
+  const cfg = await paymentConfig();
+  const address = cfg.usdt_bep20_address;
+  if (!apiKey || !address) return { checked: 0, credited: 0, skipped: "not configured" };
+
+  const { data: pending } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("*")
+    .eq("status", "pending")
+    .eq("provider", "bep20")
+    .gte("created_at", new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString());
+  if (!pending?.length) return { checked: 0, credited: 0 };
+
+  const url = `https://api.etherscan.io/v2/api?chainid=56&module=account&action=tokentx&contractaddress=${USDT_BEP20_CONTRACT}&address=${address}&page=1&offset=50&sort=desc&apikey=${apiKey}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    console.error(`BscScan request failed [${res.status}]: ${await res.text()}`);
+    return { checked: 0, credited: 0, error: `http ${res.status}` };
+  }
+  const json = (await res.json()) as { status: string; result?: any[]; message?: string };
+  const txs = Array.isArray(json.result) ? json.result : [];
+
+  let credited = 0;
+  for (const tx of txs) {
+    if (String(tx.to).toLowerCase() !== address.toLowerCase()) continue;
+    const value = Number(tx.value) / 10 ** Number(tx.tokenDecimal ?? 18);
+    const match = pending.find(
+      (p) => Math.abs(Number(p.unique_amount) - value) < 0.005 && !p.tx_hash,
+    );
+    if (!match) continue;
+
+    const { error } = await supabaseAdmin
+      .from("crypto_payments")
+      .update({ tx_hash: tx.hash, status: "completed", reconciled_at: new Date().toISOString() })
+      .eq("id", match.id)
+      .eq("status", "pending");
+    if (error) continue;
+
+    await creditWallet(match.telegram_id as number, value, "usdt_bep20", tx.hash);
+    credited += 1;
+    match.tx_hash = tx.hash;
+  }
+  return { checked: txs.length, credited };
+}
+
+/** Credits a Binance Pay order received through the verified webhook. */
+export async function reconcileBinanceOrder(payload: {
+  amount: number;
+  reference: string;
+  payerId?: string;
+}) {
+  const { data: pending } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("*")
+    .eq("status", "pending")
+    .eq("provider", "binance")
+    .order("created_at", { ascending: true });
+
+  const match = (pending ?? []).find(
+    (p) => Math.abs(Number(p.unique_amount) - payload.amount) < 0.005,
+  );
+  if (!match) return { credited: false };
+
+  await supabaseAdmin
+    .from("crypto_payments")
+    .update({
+      tx_hash: payload.reference,
+      status: "completed",
+      reconciled_at: new Date().toISOString(),
+    })
+    .eq("id", match.id);
+  await creditWallet(match.telegram_id as number, payload.amount, "binance_pay", payload.reference);
+  return { credited: true };
+}
