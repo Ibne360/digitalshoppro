@@ -889,16 +889,25 @@ export async function handleUpdate(update: any) {
 
   if (state.awaiting === "txid") {
     const reference = text.trim();
+    await reply(chatId, `⏳ ${t(lang, "verifying")}`);
+
+    let result:
+      | { ok: true; amount: number; balance: number }
+      | { ok: false; reason: string };
+
     if (state.method === "binance") {
-      await setState(user.telegram_id, {});
-      const { submitBinanceReference } = await import("./payments.server");
-      await submitBinanceReference(user.telegram_id, reference, state.amount ?? 0);
-      return reply(chatId, `🧾 ${t(lang, "tx_manual_queued")}`, mainMenuRows(lang));
+      const { verifyBinanceTxId, submitBinanceReference } = await import("./payments.server");
+      result = await verifyBinanceTxId(user.telegram_id, reference);
+      if (!result.ok && result.reason === "not_configured") {
+        await setState(user.telegram_id, {});
+        await submitBinanceReference(user.telegram_id, reference, state.amount ?? 0);
+        return reply(chatId, `🧾 ${t(lang, "tx_manual_queued")}`, mainMenuRows(lang));
+      }
+    } else {
+      const { verifyBep20TxHash } = await import("./payments.server");
+      result = await verifyBep20TxHash(user.telegram_id, reference);
     }
 
-    await reply(chatId, `⏳ ${t(lang, "verifying")}`);
-    const { verifyBep20TxHash } = await import("./payments.server");
-    const result = await verifyBep20TxHash(user.telegram_id, reference);
     if (result.ok) {
       await setState(user.telegram_id, {});
       return reply(
