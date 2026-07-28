@@ -31,8 +31,9 @@ export async function createCryptoIntent(
   amount: number,
 ) {
   const cfg = await paymentConfig();
-  const cents = Math.floor(Math.random() * 90) + 10; // .10 - .99 fingerprint
-  const unique = Number((Math.floor(amount) + cents / 100).toFixed(2));
+  // Verification is done by transaction hash / Pay transaction ID, so the user
+  // pays the exact amount they typed — no random fingerprint cents.
+  const unique = Number(amount.toFixed(2));
   const address = provider === "bep20" ? cfg.usdt_bep20_address : cfg.binance_pay_id;
 
   const { data, error } = await supabaseAdmin
