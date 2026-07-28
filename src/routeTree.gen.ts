@@ -18,6 +18,8 @@ import { Route as ChatsRouteImport } from './routes/chats'
 import { Route as BroadcastRouteImport } from './routes/broadcast'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
+import { Route as ApiPublicPaymentsReconcileRouteImport } from './routes/api/public/payments/reconcile'
+import { Route as ApiPublicBinanceWebhookRouteImport } from './routes/api/public/binance/webhook'
 
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
@@ -65,6 +67,17 @@ const ApiPublicTelegramWebhookRoute =
     path: '/api/public/telegram/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicPaymentsReconcileRoute =
+  ApiPublicPaymentsReconcileRouteImport.update({
+    id: '/api/public/payments/reconcile',
+    path: '/api/public/payments/reconcile',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicBinanceWebhookRoute = ApiPublicBinanceWebhookRouteImport.update({
+  id: '/api/public/binance/webhook',
+  path: '/api/public/binance/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +88,8 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
+  '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
+  '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -86,6 +101,8 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
+  '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
+  '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesById {
@@ -98,6 +115,8 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
+  '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
+  '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRouteTypes {
@@ -111,6 +130,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/support'
     | '/users'
+    | '/api/public/binance/webhook'
+    | '/api/public/payments/reconcile'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -122,6 +143,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/support'
     | '/users'
+    | '/api/public/binance/webhook'
+    | '/api/public/payments/reconcile'
     | '/api/public/telegram/webhook'
   id:
     | '__root__'
@@ -133,6 +156,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/support'
     | '/users'
+    | '/api/public/binance/webhook'
+    | '/api/public/payments/reconcile'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -145,6 +170,8 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SupportRoute: typeof SupportRoute
   UsersRoute: typeof UsersRoute
+  ApiPublicBinanceWebhookRoute: typeof ApiPublicBinanceWebhookRoute
+  ApiPublicPaymentsReconcileRoute: typeof ApiPublicPaymentsReconcileRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
 
@@ -213,6 +240,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/payments/reconcile': {
+      id: '/api/public/payments/reconcile'
+      path: '/api/public/payments/reconcile'
+      fullPath: '/api/public/payments/reconcile'
+      preLoaderRoute: typeof ApiPublicPaymentsReconcileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/binance/webhook': {
+      id: '/api/public/binance/webhook'
+      path: '/api/public/binance/webhook'
+      fullPath: '/api/public/binance/webhook'
+      preLoaderRoute: typeof ApiPublicBinanceWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +266,8 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SupportRoute: SupportRoute,
   UsersRoute: UsersRoute,
+  ApiPublicBinanceWebhookRoute: ApiPublicBinanceWebhookRoute,
+  ApiPublicPaymentsReconcileRoute: ApiPublicPaymentsReconcileRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport

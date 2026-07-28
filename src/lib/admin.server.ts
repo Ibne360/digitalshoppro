@@ -145,7 +145,7 @@ export async function setBanned(telegramId: number, banned: boolean) {
   return { ok: true };
 }
 
-export async function saveProduct(input: {
+export type ProductInput = {
   id?: string;
   name: string;
   emoji: string;
@@ -153,35 +153,48 @@ export async function saveProduct(input: {
   category: string;
   price: number;
   is_active: boolean;
-}) {
+  stock_quantity: number;
+  low_stock_threshold: number;
+  warranty: string;
+  delivery_type: string;
+  sort_order: number;
+  points_price?: number | null;
+};
+
+export async function saveProduct(input: ProductInput) {
+  const payload = {
+    name: input.name,
+    emoji: input.emoji,
+    description: input.description,
+    category: input.category,
+    price: input.price,
+    is_active: input.is_active,
+    stock_quantity: Math.max(0, Math.trunc(input.stock_quantity ?? 0)),
+    low_stock_threshold: Math.max(0, Math.trunc(input.low_stock_threshold ?? 3)),
+    warranty: input.warranty || null,
+    delivery_type: input.delivery_type || "auto",
+    sort_order: Math.trunc(input.sort_order ?? 0),
+    points_price: input.points_price ?? null,
+  };
+
   if (input.id) {
-    await supabaseAdmin
-      .from("products")
-      .update({
-        name: input.name,
-        emoji: input.emoji,
-        description: input.description,
-        category: input.category,
-        price: input.price,
-        is_active: input.is_active,
-      })
-      .eq("id", input.id);
+    await supabaseAdmin.from("products").update(payload).eq("id", input.id);
     return { id: input.id };
   }
   const { data, error } = await supabaseAdmin
     .from("products")
-    .insert({
-      name: input.name,
-      emoji: input.emoji,
-      description: input.description,
-      category: input.category,
-      price: input.price,
-      is_active: input.is_active,
-    })
+    .insert(payload)
     .select("id")
     .single();
   if (error) throw error;
   return { id: data.id };
+}
+
+export async function removeProduct(id: string) {
+  await supabaseAdmin.from("product_codes").delete().eq("product_id", id);
+  const { error } = await supabaseAdmin.from("products").delete().eq("id", id);
+  if (error) throw error;
+  return { ok: true };
 }
 
 export async function addCodes(productId: string, codes: string[]) {
@@ -193,6 +206,34 @@ export async function addCodes(productId: string, codes: string[]) {
   const { error } = await supabaseAdmin.from("product_codes").insert(rows);
   if (error) throw error;
   return { added: rows.length };
+}
+
+const SETTING_KEYS = [
+  "welcome_message",
+  "bkash_number",
+  "nagad_number",
+  "usdt_bep20_address",
+  "binance_pay_id",
+  "usdt_rate_bdt",
+  "referral_commission_percent",
+];
+
+export async function getSettings() {
+  const { data } = await supabaseAdmin.from("bot_settings").select("key,value").in("key", SETTING_KEYS);
+  const out: Record<string, string> = {};
+  for (const key of SETTING_KEYS) out[key] = "";
+  for (const row of data ?? []) out[row.key as string] = (row.value as string) ?? "";
+  return out;
+}
+
+export async function saveSettings(values: Record<string, string>) {
+  const rows = Object.entries(values)
+    .filter(([key]) => SETTING_KEYS.includes(key))
+    .map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
+  if (!rows.length) return { ok: true };
+  const { error } = await supabaseAdmin.from("bot_settings").upsert(rows, { onConflict: "key" });
+  if (error) throw error;
+  return { ok: true };
 }
 
 export async function replyTicket(id: string, reply: string) {
