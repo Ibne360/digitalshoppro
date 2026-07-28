@@ -150,23 +150,26 @@ async function setState(telegramId: number, state: Record<string, unknown>) {
 
 // ---------- keyboards ----------
 
+// Telegram has no button-colour API, so each action carries a fixed colour-coded
+// emoji pair — the same trick the colourful shop bots use.
 function mainMenuRows(lang: Lang): InlineButton[][] {
   return [
+    [{ text: `🛒 ${t(lang, "products")}`, callback_data: "products" }],
     [
-      { text: `🛒 ${t(lang, "products")}`, callback_data: "products" },
-      { text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" },
+      { text: `🏦 ${t(lang, "wallet")}`, callback_data: "wallet" },
+      { text: `📊 ${t(lang, "orders")}`, callback_data: "orders" },
     ],
     [
-      { text: `📦 ${t(lang, "orders")}`, callback_data: "orders" },
-      { text: `🤝 ${t(lang, "refer")}`, callback_data: "refer" },
+      { text: `🟢 ${t(lang, "refer")}`, callback_data: "refer" },
+      { text: `🆘 ${t(lang, "support")}`, callback_data: "support" },
     ],
     [
-      { text: `🎫 ${t(lang, "support")}`, callback_data: "support" },
-      { text: `👤 ${t(lang, "profile")}`, callback_data: "profile" },
+      { text: `🔵 ${t(lang, "profile")}`, callback_data: "profile" },
+      { text: `🌐 ${t(lang, "language")}`, callback_data: "lang" },
     ],
-    [{ text: `🌐 ${t(lang, "language")}`, callback_data: "lang" }],
   ];
 }
+
 
 /** Persistent buttons under the text input field. */
 function persistentKeyboard(lang: Lang) {
