@@ -656,11 +656,37 @@ export async function handleUpdate(update: any) {
 
   const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
 
+  // ---- forced join gate ----
+  const gate = await joinGate(user.telegram_id, lang);
+  const isVerifyTap = callback?.data === "joinverify";
+  if (gate && !isVerifyTap) {
+    if (callback) await answerCallback(callback.id).catch(() => undefined);
+    return reply(chatId, gate.text, gate.rows);
+  }
+  if (isVerifyTap) {
+    const copy = joinCopy(lang);
+    if (gate) {
+      await answerCallback(callback.id, `❌ ${copy.fail}`, true).catch(() => undefined);
+      return;
+    }
+    await answerCallback(callback.id, `✅ ${copy.ok}`, false).catch(() => undefined);
+    await editMessage(chatId, callback.message?.message_id, `✅ <b>${copy.ok}</b>`, []).catch(
+      () => undefined,
+    );
+    return reply(
+      chatId,
+      await mainMenuText(user, lang),
+      undefined,
+      replyKeyboard(mainReplyKeyboard(lang)),
+    ).then(() => reply(chatId, `👇 ${t(lang, "menu")}`, mainMenuRows(lang)));
+  }
+
   // ---- callback queries ----
   if (callback) {
     const data: string = callback.data ?? "";
     const messageId: number = callback.message?.message_id;
     await answerCallback(callback.id).catch(() => undefined);
+
 
     const show = async (text: string, rows?: InlineButton[][]) => {
       await editMessage(chatId, messageId, text, rows).catch(() =>
