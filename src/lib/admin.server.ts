@@ -237,7 +237,14 @@ export async function saveProduct(input: ProductInput) {
     .select("id")
     .single();
   if (error) throw error;
-  return { id: data.id };
+  let announced = { sent: 0, failed: 0 };
+  if (payload.is_active) {
+    announced = await announceProduct(data.id, payload.stock_quantity || undefined).catch(() => ({
+      sent: 0,
+      failed: 0,
+    }));
+  }
+  return { id: data.id, announced };
 }
 
 export async function removeProduct(id: string) {
