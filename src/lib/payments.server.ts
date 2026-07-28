@@ -250,3 +250,93 @@ export async function submitBinanceReference(telegramId: number, reference: stri
     note: "Binance Pay reference submitted from bot",
   });
 }
+
+/**
+ * Verifies a Binance Pay transaction ID using the store owner's personal
+ * Binance API key (read-only). Calls GET /sapi/v1/pay/transactions, which
+ * lists incoming Binance Pay transfers with their transactionId.
+ */
+export async function verifyBinanceTxId(telegramId: number, rawId: string) {
+  const reference = rawId.trim();
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(reference)) return { ok: false as const, reason: "format" };
+
+  const apiKey = process.env.BINANCE_API_KEY;
+  const apiSecret = process.env.BINANCE_API_SECRET;
+  if (!apiKey || !apiSecret) return { ok: false as const, reason: "not_configured" };
+
+  const { data: used } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("id")
+    .eq("tx_hash", reference)
+    .maybeSingle();
+  if (used) return { ok: false as const, reason: "duplicate" };
+
+  const { createHmac } = await import("crypto");
+  const endTime = Date.now();
+  const startTime = endTime - 1000 * 60 * 60 * 24 * 7; // Binance allows up to 90 days
+  const query = `startTime=${startTime}&endTime=${endTime}&limit=100&timestamp=${endTime}&recvWindow=60000`;
+  const signature = createHmac("sha256", apiSecret).update(query).digest("hex");
+
+  const res = await fetch(`https://api.binance.com/sapi/v1/pay/transactions?${query}&signature=${signature}`, {
+    headers: { "X-MBX-APIKEY": apiKey },
+  });
+  if (!res.ok) {
+    console.error(`Binance pay lookup failed [${res.status}]: ${await res.text()}`);
+    return { ok: false as const, reason: "network" };
+  }
+  const json = (await res.json()) as {
+    code?: string;
+    data?: Array<{
+      transactionId: string;
+      orderType?: string;
+      amount: string;
+      currency: string;
+      payerInfo?: { name?: string; binanceId?: string; accountId?: string };
+    }>;
+  };
+  const rows = Array.isArray(json.data) ? json.data : [];
+  const tx = rows.find((r) => String(r.transactionId) === reference);
+  if (!tx) return { ok: false as const, reason: "not_found" };
+
+  const value = Number(tx.amount);
+  if (!(value > 0)) return { ok: false as const, reason: "wrong_address" }; // outgoing transfer
+  if (!["USDT", "BUSD", "USDC"].includes(String(tx.currency).toUpperCase())) {
+    return { ok: false as const, reason: "wrong_address" };
+  }
+
+  const payer =
+    tx.payerInfo?.name || tx.payerInfo?.binanceId || tx.payerInfo?.accountId || "unknown";
+
+  const { data: pending } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("*")
+    .eq("telegram_id", telegramId)
+    .eq("provider", "binance")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  const match = (pending ?? []).find((p) => Math.abs(Number(p.unique_amount) - value) < 0.05);
+  if (match) {
+    const { error } = await supabaseAdmin
+      .from("crypto_payments")
+      .update({ tx_hash: reference, status: "completed", reconciled_at: new Date().toISOString() })
+      .eq("id", match.id)
+      .eq("status", "pending");
+    if (error) return { ok: false as const, reason: "duplicate" };
+  } else {
+    const { error } = await supabaseAdmin.from("crypto_payments").insert({
+      telegram_id: telegramId,
+      provider: "binance",
+      expected_amount: value,
+      unique_amount: value,
+      address: String(payer),
+      tx_hash: reference,
+      status: "completed",
+      reconciled_at: new Date().toISOString(),
+    });
+    if (error) return { ok: false as const, reason: "duplicate" };
+  }
+
+  const balance = await creditWallet(telegramId, value, "binance_pay", reference);
+  return { ok: true as const, amount: value, balance: balance ?? 0, payer: String(payer) };
+}
