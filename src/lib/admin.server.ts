@@ -262,6 +262,7 @@ export async function addCodes(productId: string, codes: string[]) {
   if (!rows.length) return { added: 0 };
   const { error } = await supabaseAdmin.from("product_codes").insert(rows);
   if (error) throw error;
+  await announceProduct(productId, rows.length).catch(() => undefined);
   return { added: rows.length };
 }
 
