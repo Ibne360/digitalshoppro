@@ -176,6 +176,14 @@ function ProductsPage() {
                       </Button>
                       <Button
                         size="sm"
+                        variant="outline"
+                        onClick={() => announceMutation.mutate({ productId: p.id })}
+                        disabled={announceMutation.isPending}
+                      >
+                        Notify
+                      </Button>
+                      <Button
+                        size="sm"
                         variant="ghost"
                         className="text-destructive"
                         onClick={() => deleteMutation.mutate(p.id)}
