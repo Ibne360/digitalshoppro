@@ -163,6 +163,54 @@ export type ProductInput = {
   points_price?: number | null;
 };
 
+/** Sends a "new product" card to every active bot user, with a Buy now button. */
+export async function announceProduct(productId: string, added?: number) {
+  const { data: p } = await supabaseAdmin
+    .from("products")
+    .select("*")
+    .eq("id", productId)
+    .maybeSingle();
+  if (!p) throw new Error("Product not found");
+
+  const { count } = await supabaseAdmin
+    .from("product_codes")
+    .select("id", { count: "exact", head: true })
+    .eq("product_id", productId)
+    .eq("is_sold", false);
+  const stock = (count ?? 0) + Number(p.stock_quantity ?? 0);
+
+  const text = [
+    `${p.emoji ?? "📦"} <b>${p.name}</b>${p.warranty ? ` — ${p.warranty} warranty` : ""}`,
+    added ? `➕ Added: <b>${added}</b>` : "",
+    `📦 Current stock: <b>${stock}</b>`,
+    `💵 Price: <b>$${Number(p.price).toFixed(2)}</b>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const rows = [[{ text: "🛒 Buy now", callback_data: `p:${productId}` }]];
+
+  const { data: users } = await supabaseAdmin
+    .from("bot_users")
+    .select("telegram_id")
+    .eq("is_banned", false);
+
+  let sent = 0;
+  let failed = 0;
+  for (const u of users ?? []) {
+    try {
+      await sendMessage(u.telegram_id as number, text, rows);
+      await supabaseAdmin
+        .from("messages")
+        .insert({ telegram_id: u.telegram_id as number, direction: "out", text });
+      sent += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return { sent, failed };
+}
+
 export async function saveProduct(input: ProductInput) {
   const payload = {
     name: input.name,
@@ -181,7 +229,7 @@ export async function saveProduct(input: ProductInput) {
 
   if (input.id) {
     await supabaseAdmin.from("products").update(payload).eq("id", input.id);
-    return { id: input.id };
+    return { id: input.id, announced: { sent: 0, failed: 0 } };
   }
   const { data, error } = await supabaseAdmin
     .from("products")
@@ -189,7 +237,14 @@ export async function saveProduct(input: ProductInput) {
     .select("id")
     .single();
   if (error) throw error;
-  return { id: data.id };
+  let announced = { sent: 0, failed: 0 };
+  if (payload.is_active) {
+    announced = await announceProduct(data.id, payload.stock_quantity || undefined).catch(() => ({
+      sent: 0,
+      failed: 0,
+    }));
+  }
+  return { id: data.id, announced };
 }
 
 export async function removeProduct(id: string) {
@@ -207,6 +262,7 @@ export async function addCodes(productId: string, codes: string[]) {
   if (!rows.length) return { added: 0 };
   const { error } = await supabaseAdmin.from("product_codes").insert(rows);
   if (error) throw error;
+  await announceProduct(productId, rows.length).catch(() => undefined);
   return { added: rows.length };
 }
 

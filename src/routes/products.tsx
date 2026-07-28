@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
   addProductCodes,
+  announceProductToUsers,
   deleteProduct,
   getProducts,
   upsertProduct,
@@ -67,6 +68,7 @@ function ProductsPage() {
   const save = useServerFn(upsertProduct);
   const remove = useServerFn(deleteProduct);
   const addCodes = useServerFn(addProductCodes);
+  const announce = useServerFn(announceProductToUsers);
   const qc = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
 
@@ -75,15 +77,26 @@ function ProductsPage() {
     queryFn: () => fetchProducts(),
   });
 
+  const announceMutation = useMutation({
+    mutationFn: (vars: { productId: string; added?: number }) => announce({ data: vars }),
+    onSuccess: (res: any) => toast.success(`Notification sent to ${res.sent} users`),
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const saveMutation = useMutation({
     mutationFn: () => save({ data: form }),
-    onSuccess: () => {
-      toast.success("Product saved");
+    onSuccess: (res: any) => {
+      toast.success(
+        res?.announced?.sent
+          ? `Product saved · notified ${res.announced.sent} users`
+          : "Product saved",
+      );
       setForm(EMPTY);
       qc.invalidateQueries({ queryKey: ["products"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => remove({ data: { id } }),
@@ -160,6 +173,14 @@ function ProductsPage() {
                         }
                       >
                         Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => announceMutation.mutate({ productId: p.id })}
+                        disabled={announceMutation.isPending}
+                      >
+                        Notify
                       </Button>
                       <Button
                         size="sm"
