@@ -159,3 +159,94 @@ export async function reconcileBinanceOrder(payload: {
   await creditWallet(match.telegram_id as number, payload.amount, "binance_pay", payload.reference);
   return { credited: true };
 }
+
+/**
+ * Verifies a user-submitted BEP20 transaction hash on-chain and credits the
+ * wallet instantly. Returns a machine-readable outcome for the bot to render.
+ */
+export async function verifyBep20TxHash(telegramId: number, rawHash: string) {
+  const hash = rawHash.trim().toLowerCase();
+  if (!/^0x[0-9a-f]{64}$/.test(hash)) return { ok: false as const, reason: "format" };
+
+  const apiKey = process.env.BSCSCAN_API_KEY;
+  const cfg = await paymentConfig();
+  const address = cfg.usdt_bep20_address;
+  if (!apiKey || !address) return { ok: false as const, reason: "not_configured" };
+
+  const { data: used } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("id")
+    .eq("tx_hash", hash)
+    .maybeSingle();
+  if (used) return { ok: false as const, reason: "duplicate" };
+
+  const url = `https://api.etherscan.io/v2/api?chainid=56&module=account&action=tokentx&contractaddress=${USDT_BEP20_CONTRACT}&address=${address}&page=1&offset=200&sort=desc&apikey=${apiKey}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    console.error(`BscScan lookup failed [${res.status}]: ${await res.text()}`);
+    return { ok: false as const, reason: "network" };
+  }
+  const json = (await res.json()) as { result?: any[] };
+  const txs = Array.isArray(json.result) ? json.result : [];
+  const tx = txs.find((x) => String(x.hash).toLowerCase() === hash);
+  if (!tx) return { ok: false as const, reason: "not_found" };
+  if (String(tx.to).toLowerCase() !== address.toLowerCase()) {
+    return { ok: false as const, reason: "wrong_address" };
+  }
+
+  const value = Number(tx.value) / 10 ** Number(tx.tokenDecimal ?? 18);
+  if (!(value > 0)) return { ok: false as const, reason: "not_found" };
+
+  const { data: pending } = await supabaseAdmin
+    .from("crypto_payments")
+    .select("*")
+    .eq("telegram_id", telegramId)
+    .eq("provider", "bep20")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  const match = (pending ?? []).find(
+    (p) => Math.abs(Number(p.unique_amount) - value) < 0.05,
+  );
+
+  if (match) {
+    const { error } = await supabaseAdmin
+      .from("crypto_payments")
+      .update({ tx_hash: hash, status: "completed", reconciled_at: new Date().toISOString() })
+      .eq("id", match.id)
+      .eq("status", "pending");
+    if (error) return { ok: false as const, reason: "duplicate" };
+  } else {
+    const { error } = await supabaseAdmin.from("crypto_payments").insert({
+      telegram_id: telegramId,
+      provider: "bep20",
+      expected_amount: value,
+      unique_amount: value,
+      address,
+      tx_hash: hash,
+      status: "completed",
+      reconciled_at: new Date().toISOString(),
+    });
+    if (error) return { ok: false as const, reason: "duplicate" };
+  }
+
+  const balance = await creditWallet(telegramId, value, "usdt_bep20", hash);
+  return { ok: true as const, amount: value, balance: balance ?? 0 };
+}
+
+/**
+ * Binance Pay off-chain transfers cannot be verified from a transfer ID without
+ * a merchant API key, so the reference is queued for admin approval instead.
+ */
+export async function submitBinanceReference(telegramId: number, reference: string, amount: number) {
+  await supabaseAdmin.from("transactions").insert({
+    telegram_id: telegramId,
+    amount,
+    kind: "deposit",
+    method: "binance_pay",
+    status: "pending",
+    reference: reference.slice(0, 200),
+    sender_info: reference.slice(0, 200),
+    note: "Binance Pay reference submitted from bot",
+  });
+}
