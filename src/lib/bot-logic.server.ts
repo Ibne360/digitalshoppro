@@ -137,7 +137,10 @@ async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUse
 }
 
 async function setState(telegramId: number, state: Record<string, unknown>) {
-  await supabaseAdmin.from("bot_users").update({ state }).eq("telegram_id", telegramId);
+  await supabaseAdmin
+    .from("bot_users")
+    .update({ state: state as never })
+    .eq("telegram_id", telegramId);
 }
 
 function mainMenuRows(): InlineButton[][] {
