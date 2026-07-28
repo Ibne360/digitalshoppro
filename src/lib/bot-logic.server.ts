@@ -681,8 +681,8 @@ export async function handleUpdate(update: any) {
   const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
 
   // ---- forced join gate ----
-  const gate = await joinGate(user.telegram_id, lang);
   const isVerifyTap = callback?.data === "joinverify";
+  const gate = await joinGate(user.telegram_id, lang, isVerifyTap);
   if (gate && !isVerifyTap) {
     if (callback) await answerCallback(callback.id).catch(() => undefined);
     return reply(chatId, gate.text, gate.rows);
