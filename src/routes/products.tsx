@@ -2,38 +2,73 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { addProductCodes, getProducts, upsertProduct } from "@/lib/admin.functions";
+import {
+  addProductCodes,
+  deleteProduct,
+  getProducts,
+  upsertProduct,
+} from "@/lib/admin.functions";
 import { AdminShell } from "@/components/admin-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/products")({
   head: () => ({
     meta: [
       { title: "Products — Telegram Store Console" },
-      { name: "description", content: "Manage store products, pricing and delivery code stock." },
+      { name: "description", content: "Manage store products, pricing, stock and delivery codes." },
       { property: "og:title", content: "Products — Telegram Store Console" },
       {
         property: "og:description",
-        content: "Manage store products, pricing and delivery code stock.",
+        content: "Manage store products, pricing, stock and delivery codes.",
       },
     ],
   }),
   component: ProductsPage,
 });
 
-const EMPTY = { name: "", emoji: "📦", description: "", category: "General", price: 0, is_active: true };
+type Form = {
+  id?: string;
+  name: string;
+  emoji: string;
+  description: string;
+  category: string;
+  price: number;
+  is_active: boolean;
+  stock_quantity: number;
+  low_stock_threshold: number;
+  warranty: string;
+  delivery_type: string;
+  sort_order: number;
+};
+
+const EMPTY: Form = {
+  name: "",
+  emoji: "📦",
+  description: "",
+  category: "General",
+  price: 0,
+  is_active: true,
+  stock_quantity: 0,
+  low_stock_threshold: 3,
+  warranty: "",
+  delivery_type: "auto",
+  sort_order: 0,
+};
 
 function ProductsPage() {
   const fetchProducts = useServerFn(getProducts);
   const save = useServerFn(upsertProduct);
+  const remove = useServerFn(deleteProduct);
   const addCodes = useServerFn(addProductCodes);
   const qc = useQueryClient();
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState<Form>(EMPTY);
 
   const { data: products = [] } = useQuery({
     queryKey: ["products"],
@@ -50,6 +85,16 @@ function ProductsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => remove({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Product deleted");
+      setForm(EMPTY);
+      qc.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const codesMutation = useMutation({
     mutationFn: (vars: { productId: string; codes: string[] }) => addCodes({ data: vars }),
     onSuccess: (res) => {
@@ -60,56 +105,81 @@ function ProductsPage() {
   });
 
   return (
-    <AdminShell title="Products" description="Catalogue shown inside the bot.">
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+    <AdminShell
+      title="Products"
+      description="Catalogue shown inside the bot. Stock drops automatically on every sale."
+    >
+      <div className="grid gap-4 lg:grid-cols-[1fr_400px]">
         <Card className="panel p-0">
           <div className="divide-y divide-border">
-            {products.map((p: any) => (
-              <div key={p.id} className="px-5 py-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-medium">
-                      {p.emoji} {p.name}{" "}
-                      {!p.is_active ? (
-                        <Badge className="bg-muted text-muted-foreground">hidden</Badge>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {p.category} · sold {p.sold_count}
-                    </p>
+            {products.map((p: any) => {
+              const threshold = Number(p.low_stock_threshold ?? 3);
+              const tone =
+                p.stock <= 0
+                  ? "bg-destructive/15 text-destructive"
+                  : p.stock <= threshold
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-success/15 text-success";
+              return (
+                <div key={p.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium">
+                        {p.emoji} {p.name}{" "}
+                        {!p.is_active ? (
+                          <Badge className="bg-muted text-muted-foreground">hidden</Badge>
+                        ) : null}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {p.category} · sold {p.sold_count} · order #{p.sort_order}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-sm">{Number(p.price).toFixed(2)}</span>
+                      <Badge className={tone}>
+                        {p.stock > 0 ? `stock ${p.stock}` : "out of stock"}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setForm({
+                            id: p.id,
+                            name: p.name,
+                            emoji: p.emoji,
+                            description: p.description ?? "",
+                            category: p.category,
+                            price: Number(p.price),
+                            is_active: p.is_active,
+                            stock_quantity: Number(p.stock_quantity ?? 0),
+                            low_stock_threshold: threshold,
+                            warranty: p.warranty ?? "",
+                            delivery_type: p.delivery_type ?? "auto",
+                            sort_order: Number(p.sort_order ?? 0),
+                          })
+                        }
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        onClick={() => deleteMutation.mutate(p.id)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm">{Number(p.price).toFixed(2)}</span>
-                    <Badge
-                      className={
-                        p.stock > 0 ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
-                      }
-                    >
-                      {p.stock > 0 ? `stock ${p.stock}` : "pre-order"}
-                    </Badge>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setForm({
-                          ...(p as any),
-                          description: p.description ?? "",
-                          price: Number(p.price),
-                        })
-                      }
-                    >
-                      Edit
-                    </Button>
-                  </div>
+                  <CodeAdder onAdd={(codes) => codesMutation.mutate({ productId: p.id, codes })} />
                 </div>
-                <CodeAdder onAdd={(codes) => codesMutation.mutate({ productId: p.id, codes })} />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
 
         <Card className="panel h-fit space-y-3 p-5">
-          <h2 className="text-base font-semibold">{(form as any).id ? "Edit product" : "New product"}</h2>
+          <h2 className="text-base font-semibold">{form.id ? "Edit product" : "New product"}</h2>
           <div className="flex gap-2">
             <Input
               value={form.emoji}
@@ -122,24 +192,88 @@ function ProductsPage() {
               placeholder="Product name"
             />
           </div>
-          <Input
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            placeholder="Category"
-          />
-          <Input
-            type="number"
-            step="0.01"
-            value={form.price}
-            onChange={(e) => setForm({ ...form, price: parseFloat(e.target.value) || 0 })}
-            placeholder="Price"
-          />
-          <Textarea
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Description shown in the bot"
-            rows={4}
-          />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Category</Label>
+              <Input
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Price (USDT)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Stock quantity</Label>
+              <Input
+                type="number"
+                value={form.stock_quantity}
+                onChange={(e) =>
+                  setForm({ ...form, stock_quantity: parseInt(e.target.value, 10) || 0 })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Low-stock at</Label>
+              <Input
+                type="number"
+                value={form.low_stock_threshold}
+                onChange={(e) =>
+                  setForm({ ...form, low_stock_threshold: parseInt(e.target.value, 10) || 0 })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Warranty</Label>
+              <Input
+                value={form.warranty}
+                onChange={(e) => setForm({ ...form, warranty: e.target.value })}
+                placeholder="14 days"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Sort order</Label>
+              <Input
+                type="number"
+                value={form.sort_order}
+                onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value, 10) || 0 })}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">
+              Description — one feature per line, shown as ✦ bullets in the bot
+            </Label>
+            <Textarea
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder={"1 year private account\nCard-free activation\nInstant delivery"}
+              rows={6}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+            <span className="text-sm">Auto delivery (codes)</span>
+            <Switch
+              checked={form.delivery_type === "auto"}
+              onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+            <span className="text-sm">Visible in bot</span>
+            <Switch
+              checked={form.is_active}
+              onCheckedChange={(v) => setForm({ ...form, is_active: v })}
+            />
+          </div>
+
           <div className="flex gap-2">
             <Button onClick={() => saveMutation.mutate()} disabled={!form.name}>
               Save
