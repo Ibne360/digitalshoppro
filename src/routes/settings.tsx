@@ -40,6 +40,11 @@ const FIELDS: { key: string; label: string; hint?: string }[] = [
   { key: "nagad_number", label: "Nagad number", hint: "Send Money number" },
   { key: "usdt_rate_bdt", label: "USDT → BDT rate", hint: "Used for bKash / Nagad amounts" },
   { key: "referral_commission_percent", label: "Referral commission %", hint: "Paid on each purchase" },
+  {
+    key: "admin_telegram_id",
+    label: "Admin Telegram ID(s)",
+    hint: "Numeric Telegram user ID — order alerts are sent here. Comma-separate for multiple admins. Get yours from @userinfobot and press Start on your bot once.",
+  },
 ];
 
 function SettingsPage() {

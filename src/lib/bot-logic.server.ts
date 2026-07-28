@@ -11,6 +11,7 @@ import {
 } from "./telegram.server";
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
 import { joinCopy, joinGate } from "./join-gate.server";
+import { notifyAdminNewOrder } from "./notify.server";
 
 import {
   createCryptoIntent,
@@ -441,6 +442,19 @@ async function purchase(user: BotUser, productId: string, quantity: number, lang
   });
 
   await payReferralCommission(user, total);
+
+  await notifyAdminNewOrder({
+    orderNo: order?.order_no as number,
+    productName: p.name as string,
+    emoji: p.emoji as string | null,
+    quantity,
+    total,
+    manualCount: fromManual,
+    telegramId: user.telegram_id,
+    username: (user as any).username ?? null,
+    firstName: (user as any).first_name ?? null,
+  });
+
 
   return [
     `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
