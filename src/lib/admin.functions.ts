@@ -1,0 +1,111 @@
+import { createServerFn } from "@tanstack/react-start";
+
+export const getStats = createServerFn({ method: "GET" }).handler(async () => {
+  const { stats } = await import("./admin.server");
+  return stats();
+});
+
+export const getUsers = createServerFn({ method: "POST" })
+  .inputValidator((data: { search?: string }) => data)
+  .handler(async ({ data }) => {
+    const { listUsers } = await import("./admin.server");
+    return listUsers(data.search ?? "");
+  });
+
+export const getProducts = createServerFn({ method: "GET" }).handler(async () => {
+  const { listProducts } = await import("./admin.server");
+  return listProducts();
+});
+
+export const getOrders = createServerFn({ method: "GET" }).handler(async () => {
+  const { listOrders } = await import("./admin.server");
+  return listOrders();
+});
+
+export const getTickets = createServerFn({ method: "GET" }).handler(async () => {
+  const { listTickets } = await import("./admin.server");
+  return listTickets();
+});
+
+export const getChats = createServerFn({ method: "GET" }).handler(async () => {
+  const { listChats } = await import("./admin.server");
+  return listChats();
+});
+
+export const getChatMessages = createServerFn({ method: "POST" })
+  .inputValidator((data: { telegramId: number }) => data)
+  .handler(async ({ data }) => {
+    const { chatMessages } = await import("./admin.server");
+    return chatMessages(data.telegramId);
+  });
+
+export const sendChatMessage = createServerFn({ method: "POST" })
+  .inputValidator((data: { telegramId: number; text: string }) => data)
+  .handler(async ({ data }) => {
+    const { sendChat } = await import("./admin.server");
+    return sendChat(data.telegramId, data.text);
+  });
+
+export const sendBroadcast = createServerFn({ method: "POST" })
+  .inputValidator((data: { text: string }) => data)
+  .handler(async ({ data }) => {
+    const { broadcast } = await import("./admin.server");
+    return broadcast(data.text);
+  });
+
+export const changeBalance = createServerFn({ method: "POST" })
+  .inputValidator((data: { telegramId: number; amount: number; note?: string }) => data)
+  .handler(async ({ data }) => {
+    const { adjustBalance } = await import("./admin.server");
+    return adjustBalance(data.telegramId, data.amount, data.note ?? "Admin adjustment");
+  });
+
+export const toggleBan = createServerFn({ method: "POST" })
+  .inputValidator((data: { telegramId: number; banned: boolean }) => data)
+  .handler(async ({ data }) => {
+    const { setBanned } = await import("./admin.server");
+    return setBanned(data.telegramId, data.banned);
+  });
+
+export const upsertProduct = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      id?: string;
+      name: string;
+      emoji: string;
+      description: string;
+      category: string;
+      price: number;
+      is_active: boolean;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const { saveProduct } = await import("./admin.server");
+    return saveProduct(data);
+  });
+
+export const addProductCodes = createServerFn({ method: "POST" })
+  .inputValidator((data: { productId: string; codes: string[] }) => data)
+  .handler(async ({ data }) => {
+    const { addCodes } = await import("./admin.server");
+    return addCodes(data.productId, data.codes);
+  });
+
+export const answerTicket = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: string; reply: string }) => data)
+  .handler(async ({ data }) => {
+    const { replyTicket } = await import("./admin.server");
+    return replyTicket(data.id, data.reply);
+  });
+
+export const getPendingTopups = createServerFn({ method: "GET" }).handler(async () => {
+  const { pendingTransactions } = await import("./admin.server");
+  return pendingTransactions();
+});
+
+export const approveTopup = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data }) => {
+    const { approveTransaction } = await import("./admin.server");
+    return approveTransaction(data.id);
+  });
