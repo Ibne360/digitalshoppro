@@ -2,31 +2,36 @@
  * Telegram digital-product store bot logic. Server-only.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { answerCallback, editMessage, sendMessage, type InlineButton } from "./telegram.server";
+import {
+  answerCallback,
+  editMessage,
+  replyKeyboard,
+  sendMessage,
+  type InlineButton,
+} from "./telegram.server";
+import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
+import {
+  createCryptoIntent,
+  paymentConfig,
+  reconcileBep20,
+} from "./payments.server";
 
 type BotUser = {
   id: string;
   telegram_id: number;
   username: string | null;
   first_name: string | null;
+  language: string;
   balance: number;
   points: number;
   referral_code: string;
   referral_count: number;
+  referral_earnings: number;
   is_banned: boolean;
   state: Record<string, unknown>;
 };
 
 const CURRENCY = "USDT";
-
-const SUPPORT_TOPICS: Record<string, string> = {
-  paid: "I paid but wasn't credited",
-  topup: "Top up / payment issue",
-  delivery: "Orders / delivery issue",
-  warranty: "Warranty request",
-  account: "Account / login issue",
-  other: "Other issue",
-};
 
 function money(n: number) {
   return `${Number(n).toFixed(2)} ${CURRENCY}`;
@@ -61,8 +66,13 @@ async function logMessage(
   });
 }
 
-async function reply(chatId: number, text: string, rows?: InlineButton[][]) {
-  await sendMessage(chatId, text, rows);
+async function reply(
+  chatId: number,
+  text: string,
+  rows?: InlineButton[][],
+  replyMarkup?: Record<string, unknown>,
+) {
+  await sendMessage(chatId, text, rows, replyMarkup);
   await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
 }
 
@@ -103,7 +113,7 @@ async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUse
       username: from.username ?? null,
       first_name: from.first_name ?? null,
       last_name: from.last_name ?? null,
-      language: from.language_code ?? "en",
+      language: normalizeLang(from.language_code),
       referral_code: `${telegramId.toString(36).toUpperCase()}${randomCode()}`,
       referred_by: referrer,
     })
@@ -112,24 +122,17 @@ async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUse
   if (error) throw error;
 
   if (referrer) {
-    const reward = parseInt(await setting("referral_reward_points", "1"), 10) || 1;
     const { data: refUser } = await supabaseAdmin
       .from("bot_users")
-      .select("points, referral_count")
+      .select("referral_count")
       .eq("telegram_id", referrer)
       .maybeSingle();
     if (refUser) {
       await supabaseAdmin
         .from("bot_users")
-        .update({
-          points: (refUser.points ?? 0) + reward,
-          referral_count: (refUser.referral_count ?? 0) + 1,
-        })
+        .update({ referral_count: (refUser.referral_count ?? 0) + 1 })
         .eq("telegram_id", referrer);
-      await reply(
-        referrer,
-        `🎉 New referral joined! You earned <b>${reward}</b> point(s).`,
-      ).catch(() => undefined);
+      await sendMessage(referrer, "🎉 A new referral joined your team!").catch(() => undefined);
     }
   }
 
@@ -143,48 +146,65 @@ async function setState(telegramId: number, state: Record<string, unknown>) {
     .eq("telegram_id", telegramId);
 }
 
-function mainMenuRows(): InlineButton[][] {
+// ---------- keyboards ----------
+
+function mainMenuRows(lang: Lang): InlineButton[][] {
   return [
     [
-      { text: "🛒 Products", callback_data: "products" },
-      { text: "💰 Wallet", callback_data: "wallet" },
+      { text: `🛒 ${t(lang, "products")}`, callback_data: "products" },
+      { text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" },
     ],
     [
-      { text: "📦 My Orders", callback_data: "orders" },
-      { text: "🤝 Refer & Earn", callback_data: "refer" },
+      { text: `📦 ${t(lang, "orders")}`, callback_data: "orders" },
+      { text: `🤝 ${t(lang, "refer")}`, callback_data: "refer" },
     ],
     [
-      { text: "🎫 Support", callback_data: "support" },
-      { text: "👤 Profile", callback_data: "profile" },
+      { text: `🎫 ${t(lang, "support")}`, callback_data: "support" },
+      { text: `👤 ${t(lang, "profile")}`, callback_data: "profile" },
     ],
+    [{ text: `🌐 ${t(lang, "language")}`, callback_data: "lang" }],
   ];
 }
 
-async function mainMenuText(user: BotUser) {
-  const welcome = await setting(
-    "welcome_message",
-    "Welcome to our store!",
-  );
+/** Persistent buttons under the text input field. */
+function persistentKeyboard(lang: Lang) {
+  return replyKeyboard([
+    [`🛒 ${t(lang, "products")}`, `💰 ${t(lang, "wallet")}`],
+    [`📦 ${t(lang, "orders")}`, `🤝 ${t(lang, "refer")}`],
+    [`🎫 ${t(lang, "support")}`, `🌐 ${t(lang, "language")}`],
+  ]);
+}
+
+async function mainMenuText(user: BotUser, lang: Lang) {
+  const welcome = await setting("welcome_message", "Welcome to our store!");
   return [
-    `🏪 <b>Store</b>`,
+    `🏪 <b>${t(lang, "store")}</b>`,
     ``,
     welcome,
     ``,
-    `💰 Balance: <b>${money(user.balance)}</b>`,
-    `⭐ Points: <b>${user.points}</b>`,
+    `💰 ${t(lang, "balance")}: <b>${money(user.balance)}</b>`,
+    `⭐ ${t(lang, "points")}: <b>${user.points}</b>`,
   ].join("\n");
 }
 
-async function stockOf(productId: string) {
+// ---------- products ----------
+
+async function stockOf(product: any) {
   const { count } = await supabaseAdmin
     .from("product_codes")
     .select("id", { count: "exact", head: true })
-    .eq("product_id", productId)
+    .eq("product_id", product.id)
     .eq("is_sold", false);
-  return count ?? 0;
+  return (count ?? 0) + Number(product.stock_quantity ?? 0);
 }
 
-async function productListRows(): Promise<{ text: string; rows: InlineButton[][] }> {
+function stockTier(stock: number, threshold: number) {
+  if (stock <= 0) return { rank: 2, dot: "🔴" };
+  if (stock <= threshold) return { rank: 1, dot: "⚪️" };
+  return { rank: 0, dot: "🟢" };
+}
+
+async function productListRows(lang: Lang): Promise<{ text: string; rows: InlineButton[][] }> {
   const { data: products } = await supabaseAdmin
     .from("products")
     .select("*")
@@ -192,46 +212,134 @@ async function productListRows(): Promise<{ text: string; rows: InlineButton[][]
     .order("sort_order", { ascending: true });
 
   if (!products?.length) {
-    return { text: "No products available right now.", rows: [[{ text: "⬅️ Back", callback_data: "menu" }]] };
+    return {
+      text: t(lang, "no_products"),
+      rows: [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }]],
+    };
   }
 
-  const rows: InlineButton[][] = [];
-  const lines: string[] = ["🛒 <b>Products</b>", ""];
+  const enriched = [];
   for (const p of products) {
-    const stock = await stockOf(p.id);
-    const tag = stock > 0 ? `📦 ${stock}` : "PRE-ORDER";
-    lines.push(`${p.emoji} <b>${p.name}</b> — ${money(Number(p.price))} | ${tag}`);
-    rows.push([{ text: `${p.emoji} ${p.name} · ${money(Number(p.price))}`, callback_data: `p:${p.id}` }]);
+    const stock = await stockOf(p);
+    const tier = stockTier(stock, Number(p.low_stock_threshold ?? 3));
+    enriched.push({ p, stock, ...tier });
   }
-  rows.push([{ text: "⬅️ Back", callback_data: "menu" }]);
-  return { text: lines.join("\n"), rows };
+  enriched.sort((a, b) => a.rank - b.rank || Number(a.p.sort_order) - Number(b.p.sort_order));
+
+  const rows: InlineButton[][] = enriched.map((e) => [
+    {
+      text: `${e.dot} ${e.p.emoji} ${e.p.name} — $${Number(e.p.price).toFixed(2)} (${
+        e.stock > 0 ? `${t(lang, "stock")}: ${e.stock}` : t(lang, "out_of_stock")
+      })`,
+      callback_data: `p:${e.p.id}`,
+    },
+  ]);
+  rows.push([
+    { text: `🔄 ${t(lang, "refresh")}`, callback_data: "products" },
+    { text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" },
+  ]);
+
+  const text = [
+    `🛍 <b>${t(lang, "products")}</b>`,
+    ``,
+    `🟢 ${t(lang, "in_stock")}  ⚪️ ${t(lang, "limited")}  🔴 ${t(lang, "out_of_stock")}`,
+  ].join("\n");
+  return { text, rows };
 }
 
-async function productDetail(productId: string) {
-  const { data: p } = await supabaseAdmin.from("products").select("*").eq("id", productId).maybeSingle();
+async function productDetail(productId: string, lang: Lang) {
+  const { data: p } = await supabaseAdmin
+    .from("products")
+    .select("*")
+    .eq("id", productId)
+    .maybeSingle();
   if (!p) return null;
-  const stock = await stockOf(productId);
+  const stock = await stockOf(p);
+  const tier = stockTier(stock, Number(p.low_stock_threshold ?? 3));
+  const description = (p.description ?? "")
+    .split("\n")
+    .map((line: string) => (line.trim() ? `✦ ${line.trim().replace(/^[✦•\-*]\s*/, "")}` : ""))
+    .join("\n");
+
   const text = [
     `${p.emoji} <b>${p.name}</b>`,
+    `<i>${p.category}</i>`,
+    `━━━━━━━━━━━━━━`,
+    description,
+    p.warranty ? `\n🛡 ${t(lang, "warranty")}: <b>${p.warranty}</b>` : "",
     ``,
-    p.description ?? "",
+    `💵 ${t(lang, "price")}: <b>${money(Number(p.price))}</b>`,
+    `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
+    `🔥 ${t(lang, "sold")}: <b>${p.sold_count}</b>`,
+    `🚚 ${p.delivery_type === "manual" ? "Manual" : "Auto"} ⚡`,
     ``,
-    `💵 Price: <b>${money(Number(p.price))}</b>`,
-    `📦 Stock: <b>${stock > 0 ? stock : "PRE-ORDER"}</b>`,
-    `🔥 Sold: <b>${p.sold_count}</b>`,
-    ``,
-    `Select quantity:`,
-  ].join("\n");
+    `${t(lang, "select_qty")}`,
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+
   const rows: InlineButton[][] = [
-    [1, 2, 3, 5].map((q) => ({ text: `${q}`, callback_data: `buy:${productId}:${q}` })),
-    [{ text: "⬅️ Products", callback_data: "products" }],
+    [1, 2, 3, 5].map((q) => ({ text: `🛒 ${q}`, callback_data: `buy:${productId}:${q}` })),
+    [
+      { text: `🔄 ${t(lang, "refresh")}`, callback_data: `p:${productId}` },
+      { text: `⬅️ ${t(lang, "products")}`, callback_data: "products" },
+    ],
   ];
   return { text, rows };
 }
 
-async function purchase(user: BotUser, productId: string, quantity: number) {
-  const { data: p } = await supabaseAdmin.from("products").select("*").eq("id", productId).maybeSingle();
-  if (!p) return "Product not found.";
+async function payReferralCommission(buyer: BotUser, total: number) {
+  const { data: row } = await supabaseAdmin
+    .from("bot_users")
+    .select("referred_by")
+    .eq("telegram_id", buyer.telegram_id)
+    .maybeSingle();
+  const referrer = row?.referred_by as number | null;
+  if (!referrer) return;
+
+  const cfg = await paymentConfig();
+  const percent = parseFloat(cfg.referral_commission_percent || "5") || 5;
+  const commission = Number(((total * percent) / 100).toFixed(2));
+  if (commission <= 0) return;
+
+  const { data: refUser } = await supabaseAdmin
+    .from("bot_users")
+    .select("balance,referral_earnings,language")
+    .eq("telegram_id", referrer)
+    .maybeSingle();
+  if (!refUser) return;
+
+  await supabaseAdmin
+    .from("bot_users")
+    .update({
+      balance: Number(refUser.balance) + commission,
+      referral_earnings: Number(refUser.referral_earnings ?? 0) + commission,
+    })
+    .eq("telegram_id", referrer);
+
+  await supabaseAdmin.from("transactions").insert({
+    telegram_id: referrer,
+    amount: commission,
+    kind: "referral",
+    method: "commission",
+    status: "completed",
+    note: `${percent}% of ${total.toFixed(2)} from referral purchase`,
+  });
+
+  const refLang = normalizeLang(refUser.language as string);
+  await sendMessage(
+    referrer,
+    `🤝 ${t(refLang, "commission_received", { amount: commission.toFixed(2) })}`,
+  ).catch(() => undefined);
+}
+
+async function purchase(user: BotUser, productId: string, quantity: number, lang: Lang) {
+  const { data: p } = await supabaseAdmin
+    .from("products")
+    .select("*")
+    .eq("id", productId)
+    .maybeSingle();
+  if (!p) return t(lang, "product_not_found");
 
   const unit = Number(p.price);
   const total = unit * quantity;
@@ -243,7 +351,9 @@ async function purchase(user: BotUser, productId: string, quantity: number) {
     .eq("is_sold", false)
     .limit(quantity);
 
-  const available = codes?.length ?? 0;
+  const manualStock = Number(p.stock_quantity ?? 0);
+  const available = (codes?.length ?? 0) + manualStock;
+
   const { data: order } = await supabaseAdmin
     .from("orders")
     .insert({
@@ -261,48 +371,60 @@ async function purchase(user: BotUser, productId: string, quantity: number) {
 
   if (Number(user.balance) < total) {
     return [
-      `🧾 <b>Order created</b> #${order?.order_no}`,
+      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
       `${p.emoji} ${p.name} × ${quantity}`,
-      `Total: <b>${money(total)}</b>`,
+      `${t(lang, "total")}: <b>${money(total)}</b>`,
       ``,
-      `❌ Not enough wallet balance (${money(user.balance)}).`,
-      `Use 💰 Wallet → Deposit to top up, then reorder.`,
+      `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
+      t(lang, "topup_hint"),
     ].join("\n");
   }
 
   if (available < quantity) {
     await supabaseAdmin.from("orders").update({ status: "preorder" }).eq("id", order!.id);
     return [
-      `🧾 <b>Order created</b> #${order?.order_no}`,
+      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
       `${p.emoji} ${p.name} × ${quantity}`,
-      `Total: <b>${money(total)}</b>`,
+      `${t(lang, "total")}: <b>${money(total)}</b>`,
       ``,
-      `⏳ Out of stock — marked as <b>PRE-ORDER</b>. Our team will deliver shortly.`,
+      `⏳ ${t(lang, "out_of_stock_notice")}`,
     ].join("\n");
   }
 
-  const codeValues = codes!.map((c) => c.code as string);
-  await supabaseAdmin
-    .from("product_codes")
-    .update({ is_sold: true, sold_to: user.telegram_id, order_id: order!.id })
-    .in(
-      "id",
-      codes!.map((c) => c.id),
-    );
+  const usedCodes = (codes ?? []).slice(0, quantity);
+  const codeValues = usedCodes.map((c) => c.code as string);
+  if (usedCodes.length) {
+    await supabaseAdmin
+      .from("product_codes")
+      .update({ is_sold: true, sold_to: user.telegram_id, order_id: order!.id })
+      .in(
+        "id",
+        usedCodes.map((c) => c.id),
+      );
+  }
+
+  const fromManual = quantity - usedCodes.length;
+  const balanceAfter = Number(user.balance) - total;
 
   await supabaseAdmin
     .from("bot_users")
-    .update({ balance: Number(user.balance) - total })
+    .update({ balance: balanceAfter })
     .eq("telegram_id", user.telegram_id);
 
   await supabaseAdmin
     .from("orders")
-    .update({ status: "completed", delivered_codes: codeValues })
+    .update({
+      status: fromManual > 0 ? "processing" : "completed",
+      delivered_codes: codeValues,
+    })
     .eq("id", order!.id);
 
   await supabaseAdmin
     .from("products")
-    .update({ sold_count: (p.sold_count ?? 0) + quantity })
+    .update({
+      sold_count: (p.sold_count ?? 0) + quantity,
+      stock_quantity: Math.max(0, manualStock - fromManual),
+    })
     .eq("id", productId);
 
   await supabaseAdmin.from("transactions").insert({
@@ -313,19 +435,26 @@ async function purchase(user: BotUser, productId: string, quantity: number) {
     note: `${p.name} × ${quantity}`,
   });
 
+  await payReferralCommission(user, total);
+
   return [
-    `✅ <b>Order completed</b> #${order?.order_no}`,
+    `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
     `${p.emoji} ${p.name} × ${quantity}`,
-    `Paid: <b>${money(total)}</b>`,
+    `${t(lang, "paid")}: <b>${money(total)}</b>`,
     ``,
-    `🔑 Your items:`,
+    codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
     ...codeValues.map((c) => `<code>${c}</code>`),
+    fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
     ``,
-    `💰 New balance: <b>${money(Number(user.balance) - total)}</b>`,
-  ].join("\n");
+    `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
-async function walletView(user: BotUser) {
+// ---------- wallet / deposits ----------
+
+async function walletView(user: BotUser, lang: Lang) {
   const { data: txs } = await supabaseAdmin
     .from("transactions")
     .select("*")
@@ -334,27 +463,97 @@ async function walletView(user: BotUser) {
     .limit(5);
 
   const lines = [
-    `💰 <b>Wallet</b>`,
+    `💰 <b>${t(lang, "wallet")}</b>`,
     ``,
-    `Balance: <b>${money(user.balance)}</b>`,
-    `Points: <b>${user.points}</b>`,
+    `${t(lang, "balance")}: <b>${money(user.balance)}</b>`,
+    `${t(lang, "points")}: <b>${user.points}</b>`,
     ``,
-    `<b>Recent activity</b>`,
+    `<b>${t(lang, "recent_activity")}</b>`,
     ...(txs?.length
       ? txs.map(
-          (t) =>
-            `${Number(t.amount) >= 0 ? "➕" : "➖"} ${money(Math.abs(Number(t.amount)))} · ${t.kind}`,
+          (tx) =>
+            `${Number(tx.amount) >= 0 ? "➕" : "➖"} ${money(Math.abs(Number(tx.amount)))} · ${tx.kind}${
+              tx.status === "pending" ? " ⏳" : ""
+            }`,
         )
-      : ["No transactions yet."]),
+      : [t(lang, "no_tx")]),
   ];
   const rows: InlineButton[][] = [
-    [{ text: "➕ Deposit", callback_data: "deposit" }],
-    [{ text: "⬅️ Back", callback_data: "menu" }],
+    [{ text: `➕ ${t(lang, "deposit")}`, callback_data: "deposit" }],
+    [
+      { text: `🔄 ${t(lang, "refresh")}`, callback_data: "wallet" },
+      { text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" },
+    ],
   ];
   return { text: lines.join("\n"), rows };
 }
 
-async function ordersView(user: BotUser) {
+function depositMethods(lang: Lang) {
+  const rows: InlineButton[][] = [
+    [{ text: `🟡 ${t(lang, "binance")}`, callback_data: "dep:binance" }],
+    [{ text: `🟢 ${t(lang, "usdt")}`, callback_data: "dep:bep20" }],
+    [
+      { text: `🩷 ${t(lang, "bkash")}`, callback_data: "dep:bkash" },
+      { text: `🧡 ${t(lang, "nagad")}`, callback_data: "dep:nagad" },
+    ],
+    [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "wallet" }],
+  ];
+  return { text: `➕ <b>${t(lang, "deposit")}</b>\n\n${t(lang, "choose_method")}`, rows };
+}
+
+async function depositInstructions(user: BotUser, lang: Lang, method: string, amount: number) {
+  const cfg = await paymentConfig();
+
+  if (method === "bep20" || method === "binance") {
+    const { address, unique } = await createCryptoIntent(
+      user.telegram_id,
+      method as "binance" | "bep20",
+      amount,
+    );
+    if (!address) {
+      return `⚠️ ${method === "bep20" ? "USDT (BEP20)" : "Binance Pay"} is not configured yet. Please contact support.`;
+    }
+    const body =
+      method === "bep20"
+        ? [
+            `🟢 <b>${t(lang, "usdt")}</b>`,
+            ``,
+            t(lang, "crypto_instructions", { amount: unique.toFixed(2) }),
+            ``,
+            `<code>${address}</code>`,
+            ``,
+            `⚠️ Network: <b>BSC (BEP20)</b> · exact amount required.`,
+          ]
+        : [
+            `🟡 <b>${t(lang, "binance")}</b>`,
+            ``,
+            t(lang, "binance_instructions", { amount: unique.toFixed(2), id: address }),
+          ];
+    return body.join("\n");
+  }
+
+  const number = method === "bkash" ? cfg.bkash_number : cfg.nagad_number;
+  const rate = parseFloat(cfg.usdt_rate_bdt || "125") || 125;
+  const amountBdt = Math.round(amount * rate);
+  await setState(user.telegram_id, { awaiting: "proof", method, amount });
+  return [
+    `${method === "bkash" ? "🩷" : "🧡"} <b>${t(lang, method)}</b>`,
+    ``,
+    t(lang, "manual_instructions", {
+      amount_bdt: amountBdt,
+      number,
+      method: t(lang, method),
+    }),
+    ``,
+    `💵 ${amount.toFixed(2)} USDT × ${rate} BDT`,
+    ``,
+    `📩 ${t(lang, "awaiting_proof")}`,
+  ].join("\n");
+}
+
+// ---------- other views ----------
+
+async function ordersView(user: BotUser, lang: Lang) {
   const { data: orders } = await supabaseAdmin
     .from("orders")
     .select("*")
@@ -362,45 +561,78 @@ async function ordersView(user: BotUser) {
     .order("created_at", { ascending: false })
     .limit(10);
 
-  const lines = [`📦 <b>My Orders</b>`, ""];
-  if (!orders?.length) lines.push("You have no orders yet.");
+  const lines = [`📦 <b>${t(lang, "orders")}</b>`, ""];
+  if (!orders?.length) lines.push(t(lang, "no_orders"));
   for (const o of orders ?? []) {
     lines.push(
       `#${o.order_no} · ${o.product_name} × ${o.quantity} · ${money(Number(o.total))} · <b>${o.status}</b>`,
     );
-    if (o.status === "completed" && (o.delivered_codes as string[])?.length) {
+    if ((o.delivered_codes as string[])?.length) {
       for (const c of o.delivered_codes as string[]) lines.push(`   🔑 <code>${c}</code>`);
     }
   }
-  return { text: lines.join("\n"), rows: [[{ text: "⬅️ Back", callback_data: "menu" }]] };
-}
-
-async function referView(user: BotUser, botUsername: string) {
-  const link = `https://t.me/${botUsername}?start=${user.referral_code}`;
   return {
-    text: [
-      `🤝 <b>Refer & Earn</b>`,
-      ``,
-      `Invite friends and earn points on every signup.`,
-      ``,
-      `Your link:`,
-      `<code>${link}</code>`,
-      ``,
-      `👥 Referrals: <b>${user.referral_count}</b>`,
-      `⭐ Points: <b>${user.points}</b>`,
-    ].join("\n"),
-    rows: [[{ text: "⬅️ Back", callback_data: "menu" }]] as InlineButton[][],
+    text: lines.join("\n"),
+    rows: [
+      [
+        { text: `🔄 ${t(lang, "refresh")}`, callback_data: "orders" },
+        { text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" },
+      ],
+    ] as InlineButton[][],
   };
 }
 
-function supportView() {
-  const rows: InlineButton[][] = Object.entries(SUPPORT_TOPICS).map(([k, v]) => [
-    { text: v, callback_data: `sup:${k}` },
-  ]);
-  rows.push([{ text: "📋 My tickets", callback_data: "tickets" }]);
-  rows.push([{ text: "⬅️ Back", callback_data: "menu" }]);
-  return { text: "🎫 <b>Support Center</b>\n\nChoose a topic:", rows };
+async function referView(user: BotUser, botUsername: string, lang: Lang) {
+  const cfg = await paymentConfig();
+  const percent = cfg.referral_commission_percent || "5";
+  const link = `https://t.me/${botUsername}?start=${user.referral_code}`;
+  return {
+    text: [
+      `🤝 <b>${t(lang, "refer")}</b>`,
+      ``,
+      t(lang, "refer_text", { percent }),
+      ``,
+      `${t(lang, "your_link")}:`,
+      `<code>${link}</code>`,
+      ``,
+      `👥 ${t(lang, "referrals")}: <b>${user.referral_count}</b>`,
+      `💵 ${t(lang, "earnings")}: <b>${money(user.referral_earnings ?? 0)}</b>`,
+    ].join("\n"),
+    rows: [
+      [{ text: "📤 Share", url: `https://t.me/share/url?url=${encodeURIComponent(link)}` }],
+      [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }],
+    ] as InlineButton[][],
+  };
 }
+
+function supportView(lang: Lang) {
+  const rows: InlineButton[][] = Object.entries(SUPPORT_TOPICS).map(([k, v]) => [
+    { text: v[lang] ?? v.en, callback_data: `sup:${k}` },
+  ]);
+  rows.push([{ text: `📋 ${t(lang, "my_tickets")}`, callback_data: "tickets" }]);
+  rows.push([{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }]);
+  return {
+    text: `🎫 <b>${t(lang, "support_center")}</b>\n\n${t(lang, "choose_topic")}`,
+    rows,
+  };
+}
+
+function languageView(lang: Lang) {
+  const entries = Object.entries(LANGS);
+  const rows: InlineButton[][] = [];
+  for (let i = 0; i < entries.length; i += 2) {
+    rows.push(
+      entries.slice(i, i + 2).map(([code, label]) => ({
+        text: label,
+        callback_data: `setlang:${code}`,
+      })),
+    );
+  }
+  rows.push([{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }]);
+  return { text: `🌐 <b>${t(lang, "language")}</b>\n\n${t(lang, "choose_language")}`, rows };
+}
+
+// ---------- update handler ----------
 
 export async function handleUpdate(update: any) {
   const callback = update.callback_query;
@@ -416,12 +648,13 @@ export async function handleUpdate(update: any) {
 
   const user = await getOrCreateUser(from, startPayload);
   if (user.is_banned) return;
+  const lang = normalizeLang(user.language);
 
   if (message) {
     await logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
   }
 
-  const botUsername = (await setting("bot_username", "")) || "your_bot";
+  const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
 
   // ---- callback queries ----
   if (callback) {
@@ -430,62 +663,82 @@ export async function handleUpdate(update: any) {
     await answerCallback(callback.id).catch(() => undefined);
 
     const show = async (text: string, rows?: InlineButton[][]) => {
-      await editMessage(chatId, messageId, text, rows).catch(() => sendMessage(chatId, text, rows));
+      await editMessage(chatId, messageId, text, rows).catch(() =>
+        sendMessage(chatId, text, rows),
+      );
       await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
     };
 
-    if (data === "menu") return show(await mainMenuText(user), mainMenuRows());
+    if (data === "menu") return show(await mainMenuText(user, lang), mainMenuRows(lang));
     if (data === "products") {
-      const v = await productListRows();
+      const v = await productListRows(lang);
       return show(v.text, v.rows);
     }
     if (data.startsWith("p:")) {
-      const v = await productDetail(data.slice(2));
-      if (!v) return show("Product not found.", [[{ text: "⬅️ Back", callback_data: "products" }]]);
+      const v = await productDetail(data.slice(2), lang);
+      if (!v)
+        return show(t(lang, "product_not_found"), [
+          [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "products" }],
+        ]);
       return show(v.text, v.rows);
     }
     if (data.startsWith("buy:")) {
       const [, productId, qty] = data.split(":");
-      const result = await purchase(user, productId, Math.max(1, parseInt(qty, 10) || 1));
+      const result = await purchase(user, productId, Math.max(1, parseInt(qty, 10) || 1), lang);
       return show(result, [
-        [{ text: "🛒 More products", callback_data: "products" }],
-        [{ text: "🏠 Menu", callback_data: "menu" }],
+        [{ text: `🛒 ${t(lang, "products")}`, callback_data: "products" }],
+        [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
       ]);
     }
     if (data === "wallet") {
-      const v = await walletView(user);
+      await reconcileBep20().catch(() => undefined);
+      const fresh = await getOrCreateUser(from);
+      const v = await walletView(fresh, lang);
       return show(v.text, v.rows);
     }
     if (data === "deposit") {
-      await setState(user.telegram_id, { awaiting: "deposit" });
+      const v = depositMethods(lang);
+      return show(v.text, v.rows);
+    }
+    if (data.startsWith("dep:")) {
+      const method = data.slice(4);
+      await setState(user.telegram_id, { awaiting: "amount", method });
       return show(
-        [
-          `➕ <b>Deposit</b>`,
-          ``,
-          `Send the amount you want to top up (e.g. <code>10</code>).`,
-          `Our team will confirm your payment and credit your wallet.`,
-        ].join("\n"),
-        [[{ text: "⬅️ Back", callback_data: "wallet" }]],
+        `➕ <b>${t(lang, "deposit")}</b> · ${t(lang, method)}\n\n${t(lang, "enter_amount")}`,
+        [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "deposit" }]],
       );
     }
     if (data === "orders") {
-      const v = await ordersView(user);
+      const v = await ordersView(user, lang);
       return show(v.text, v.rows);
     }
     if (data === "refer") {
-      const v = await referView(user, botUsername);
+      const v = await referView(user, botUsername, lang);
       return show(v.text, v.rows);
     }
     if (data === "support") {
-      const v = supportView();
+      const v = supportView(lang);
       return show(v.text, v.rows);
+    }
+    if (data === "lang") {
+      const v = languageView(lang);
+      return show(v.text, v.rows);
+    }
+    if (data.startsWith("setlang:")) {
+      const next = normalizeLang(data.slice(8));
+      await supabaseAdmin
+        .from("bot_users")
+        .update({ language: next })
+        .eq("telegram_id", user.telegram_id);
+      await show(`✅ ${t(next, "language_set")}`, mainMenuRows(next));
+      return reply(chatId, `🏪 ${t(next, "menu")}`, undefined, persistentKeyboard(next));
     }
     if (data.startsWith("sup:")) {
       const topic = data.slice(4);
       await setState(user.telegram_id, { awaiting: "support", topic });
       return show(
-        `🎫 <b>${SUPPORT_TOPICS[topic] ?? "Support"}</b>\n\nDescribe your issue in one message.`,
-        [[{ text: "⬅️ Back", callback_data: "support" }]],
+        `🎫 <b>${SUPPORT_TOPICS[topic]?.[lang] ?? t(lang, "support")}</b>\n\n${t(lang, "describe_issue")}`,
+        [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "support" }]],
       );
     }
     if (data === "tickets") {
@@ -495,81 +748,122 @@ export async function handleUpdate(update: any) {
         .eq("telegram_id", user.telegram_id)
         .order("created_at", { ascending: false })
         .limit(10);
-      const lines = ["📋 <b>My tickets</b>", ""];
-      if (!tickets?.length) lines.push("No tickets yet.");
-      for (const t of tickets ?? []) {
-        lines.push(`• ${SUPPORT_TOPICS[t.topic] ?? t.topic} — <b>${t.status}</b>`);
-        if (t.reply) lines.push(`   ↳ ${t.reply}`);
+      const lines = [`📋 <b>${t(lang, "my_tickets")}</b>`, ""];
+      if (!tickets?.length) lines.push(t(lang, "no_tickets"));
+      for (const ticket of tickets ?? []) {
+        lines.push(
+          `• ${SUPPORT_TOPICS[ticket.topic as string]?.[lang] ?? ticket.topic} — <b>${ticket.status}</b>`,
+        );
+        if (ticket.reply) lines.push(`   ↳ ${ticket.reply}`);
       }
-      return show(lines.join("\n"), [[{ text: "⬅️ Back", callback_data: "support" }]]);
+      return show(lines.join("\n"), [
+        [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "support" }],
+      ]);
     }
     if (data === "profile") {
       return show(
         [
-          `👤 <b>Profile</b>`,
+          `👤 <b>${t(lang, "profile")}</b>`,
           ``,
           `ID: <code>${user.telegram_id}</code>`,
           `Username: @${user.username ?? "-"}`,
-          `Balance: <b>${money(user.balance)}</b>`,
-          `Points: <b>${user.points}</b>`,
-          `Referrals: <b>${user.referral_count}</b>`,
+          `${t(lang, "balance")}: <b>${money(user.balance)}</b>`,
+          `${t(lang, "points")}: <b>${user.points}</b>`,
+          `${t(lang, "referrals")}: <b>${user.referral_count}</b>`,
+          `${t(lang, "earnings")}: <b>${money(user.referral_earnings ?? 0)}</b>`,
         ].join("\n"),
-        [[{ text: "⬅️ Back", callback_data: "menu" }]],
+        [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }]],
       );
     }
-    return show(await mainMenuText(user), mainMenuRows());
+    return show(await mainMenuText(user, lang), mainMenuRows(lang));
   }
 
   // ---- plain messages ----
   const text: string = message?.text ?? "";
+  const plain = text.replace(/^[^\p{L}\p{N}]+/u, "").trim().toLowerCase();
+  const matches = (key: string) => plain === t(lang, key).toLowerCase();
 
   if (text.startsWith("/start")) {
     await setState(user.telegram_id, {});
-    return reply(chatId, await mainMenuText(user), mainMenuRows());
-  }
-  if (text.startsWith("/help")) {
     return reply(
       chatId,
-      "Commands:\n/start — main menu\n/products — browse store\n/balance — wallet\n/orders — purchase history\n/support — get help",
-      mainMenuRows(),
+      await mainMenuText(user, lang),
+      undefined,
+      persistentKeyboard(lang),
+    ).then(() => reply(chatId, `👇 ${t(lang, "menu")}`, mainMenuRows(lang)));
+  }
+  if (text.startsWith("/help")) return reply(chatId, t(lang, "help"), mainMenuRows(lang));
+  if (text.startsWith("/menu")) return reply(chatId, await mainMenuText(user, lang), mainMenuRows(lang));
+  if (text.startsWith("/products") || matches("products")) {
+    const v = await productListRows(lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/wallet") || text.startsWith("/balance") || matches("wallet")) {
+    await reconcileBep20().catch(() => undefined);
+    const fresh = await getOrCreateUser(from);
+    const v = await walletView(fresh, lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/orders") || text.startsWith("/history") || matches("orders")) {
+    const v = await ordersView(user, lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/refer") || matches("refer")) {
+    const v = await referView(user, botUsername, lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/support") || matches("support")) {
+    const v = supportView(lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/language") || matches("language")) {
+    const v = languageView(lang);
+    return reply(chatId, v.text, v.rows);
+  }
+  if (text.startsWith("/profile")) {
+    return reply(
+      chatId,
+      [
+        `👤 <b>${t(lang, "profile")}</b>`,
+        `ID: <code>${user.telegram_id}</code>`,
+        `${t(lang, "balance")}: <b>${money(user.balance)}</b>`,
+        `${t(lang, "referrals")}: <b>${user.referral_count}</b>`,
+      ].join("\n"),
+      mainMenuRows(lang),
     );
   }
-  if (text.startsWith("/products")) {
-    const v = await productListRows();
-    return reply(chatId, v.text, v.rows);
-  }
-  if (text.startsWith("/balance")) {
-    const v = await walletView(user);
-    return reply(chatId, v.text, v.rows);
-  }
-  if (text.startsWith("/orders")) {
-    const v = await ordersView(user);
-    return reply(chatId, v.text, v.rows);
-  }
-  if (text.startsWith("/support")) {
-    const v = supportView();
-    return reply(chatId, v.text, v.rows);
-  }
 
-  const state = (user.state ?? {}) as { awaiting?: string; topic?: string };
+  const state = (user.state ?? {}) as {
+    awaiting?: string;
+    topic?: string;
+    method?: string;
+    amount?: number;
+  };
 
-  if (state.awaiting === "deposit") {
+  if (state.awaiting === "amount") {
     const amount = parseFloat(text.replace(/[^0-9.]/g, ""));
+    if (!amount || amount <= 0) return reply(chatId, `⚠️ ${t(lang, "invalid_amount")}`);
     await setState(user.telegram_id, {});
-    if (!amount || amount <= 0) return reply(chatId, "Invalid amount. Try 💰 Wallet → Deposit again.", mainMenuRows());
+    const body = await depositInstructions(user, lang, state.method ?? "bep20", amount);
+    return reply(chatId, body, [
+      [{ text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" }],
+      [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
+    ]);
+  }
+
+  if (state.awaiting === "proof") {
+    await setState(user.telegram_id, {});
     await supabaseAdmin.from("transactions").insert({
       telegram_id: user.telegram_id,
-      amount,
+      amount: state.amount ?? 0,
       kind: "deposit",
-      method: "manual",
+      method: state.method ?? "manual",
       status: "pending",
-      note: "Requested from bot",
+      reference: text.slice(0, 200),
+      sender_info: text.slice(0, 200),
+      note: "Manual payment proof from bot",
     });
-    return reply(
-      chatId,
-      `🧾 Top-up request for <b>${money(amount)}</b> received.\nOur team will review and credit your wallet.`,
-      mainMenuRows(),
-    );
+    return reply(chatId, `🧾 ${t(lang, "topup_pending")}`, mainMenuRows(lang));
   }
 
   if (state.awaiting === "support") {
@@ -579,8 +873,8 @@ export async function handleUpdate(update: any) {
       topic: state.topic ?? "other",
       message: text,
     });
-    return reply(chatId, "🎫 Ticket created. Our team will reply here shortly.", mainMenuRows());
+    return reply(chatId, `🎫 ${t(lang, "ticket_created")}`, mainMenuRows(lang));
   }
 
-  return reply(chatId, await mainMenuText(user), mainMenuRows());
+  return reply(chatId, await mainMenuText(user, lang), mainMenuRows(lang));
 }
