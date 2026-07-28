@@ -51,7 +51,9 @@ export async function listProducts() {
     .select("product_id,is_sold");
   return (products ?? []).map((p) => ({
     ...p,
-    stock: (codes ?? []).filter((c) => c.product_id === p.id && !c.is_sold).length,
+    stock:
+      (codes ?? []).filter((c) => c.product_id === p.id && !c.is_sold).length +
+      Number((p as any).stock_quantity ?? 0),
   }));
 }
 

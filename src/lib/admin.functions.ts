@@ -77,11 +77,35 @@ export const upsertProduct = createServerFn({ method: "POST" })
       category: string;
       price: number;
       is_active: boolean;
+      stock_quantity: number;
+      low_stock_threshold: number;
+      warranty: string;
+      delivery_type: string;
+      sort_order: number;
     }) => data,
   )
   .handler(async ({ data }) => {
     const { saveProduct } = await import("./admin.server");
     return saveProduct(data);
+  });
+
+export const deleteProduct = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data }) => {
+    const { removeProduct } = await import("./admin.server");
+    return removeProduct(data.id);
+  });
+
+export const getBotSettings = createServerFn({ method: "GET" }).handler(async () => {
+  const { getSettings } = await import("./admin.server");
+  return getSettings();
+});
+
+export const saveBotSettings = createServerFn({ method: "POST" })
+  .inputValidator((data: { values: Record<string, string> }) => data)
+  .handler(async ({ data }) => {
+    const { saveSettings } = await import("./admin.server");
+    return saveSettings(data.values);
   });
 
 export const addProductCodes = createServerFn({ method: "POST" })
