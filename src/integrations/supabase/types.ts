@@ -45,6 +45,7 @@ export type Database = {
           points: number
           referral_code: string
           referral_count: number
+          referral_earnings: number
           referred_by: number | null
           state: Json
           telegram_id: number
@@ -63,6 +64,7 @@ export type Database = {
           points?: number
           referral_code: string
           referral_count?: number
+          referral_earnings?: number
           referred_by?: number | null
           state?: Json
           telegram_id: number
@@ -81,6 +83,7 @@ export type Database = {
           points?: number
           referral_code?: string
           referral_count?: number
+          referral_earnings?: number
           referred_by?: number | null
           state?: Json
           telegram_id?: number
@@ -110,6 +113,48 @@ export type Database = {
           id?: string
           sent_count?: number
           text?: string
+        }
+        Relationships: []
+      }
+      crypto_payments: {
+        Row: {
+          address: string | null
+          created_at: string
+          expected_amount: number
+          id: string
+          provider: string
+          reconciled_at: string | null
+          status: string
+          telegram_id: number
+          tx_hash: string | null
+          unique_amount: number
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          created_at?: string
+          expected_amount?: number
+          id?: string
+          provider?: string
+          reconciled_at?: string | null
+          status?: string
+          telegram_id: number
+          tx_hash?: string | null
+          unique_amount?: number
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          expected_amount?: number
+          id?: string
+          provider?: string
+          reconciled_at?: string | null
+          status?: string
+          telegram_id?: number
+          tx_hash?: string | null
+          unique_amount?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -244,47 +289,59 @@ export type Database = {
         Row: {
           category: string
           created_at: string
+          delivery_type: string
           description: string | null
           emoji: string
           id: string
           is_active: boolean
           is_preorder: boolean
+          low_stock_threshold: number
           name: string
           points_price: number | null
           price: number
           sold_count: number
           sort_order: number
+          stock_quantity: number
           updated_at: string
+          warranty: string | null
         }
         Insert: {
           category?: string
           created_at?: string
+          delivery_type?: string
           description?: string | null
           emoji?: string
           id?: string
           is_active?: boolean
           is_preorder?: boolean
+          low_stock_threshold?: number
           name: string
           points_price?: number | null
           price?: number
           sold_count?: number
           sort_order?: number
+          stock_quantity?: number
           updated_at?: string
+          warranty?: string | null
         }
         Update: {
           category?: string
           created_at?: string
+          delivery_type?: string
           description?: string | null
           emoji?: string
           id?: string
           is_active?: boolean
           is_preorder?: boolean
+          low_stock_threshold?: number
           name?: string
           points_price?: number | null
           price?: number
           sold_count?: number
           sort_order?: number
+          stock_quantity?: number
           updated_at?: string
+          warranty?: string | null
         }
         Relationships: []
       }
@@ -329,7 +386,9 @@ export type Database = {
           kind: string
           method: string | null
           note: string | null
+          proof_url: string | null
           reference: string | null
+          sender_info: string | null
           status: string
           telegram_id: number
         }
@@ -340,7 +399,9 @@ export type Database = {
           kind?: string
           method?: string | null
           note?: string | null
+          proof_url?: string | null
           reference?: string | null
+          sender_info?: string | null
           status?: string
           telegram_id: number
         }
@@ -351,7 +412,9 @@ export type Database = {
           kind?: string
           method?: string | null
           note?: string | null
+          proof_url?: string | null
           reference?: string | null
+          sender_info?: string | null
           status?: string
           telegram_id?: number
         }
