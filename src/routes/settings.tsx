@@ -81,6 +81,31 @@ function SettingsPage() {
         </Card>
 
         <Card className="panel space-y-4 p-5">
+          <h2 className="text-base font-semibold">Forced join gate</h2>
+          <p className="text-xs text-muted-foreground">
+            Users must join these before they can use the bot. Add the bot as an admin in both,
+            then leave a field empty to skip it. Set the toggle field to <code>off</code> to
+            disable the gate entirely.
+          </p>
+          {[
+            { key: "force_join_enabled", label: "Gate enabled", hint: "on / off" },
+            { key: "required_channel", label: "Channel", hint: "@channelusername or -100…" },
+            { key: "required_channel_url", label: "Channel invite link", hint: "Optional for private channels" },
+            { key: "required_group", label: "Group", hint: "@groupusername or -100…" },
+            { key: "required_group_url", label: "Group invite link", hint: "Optional for private groups" },
+          ].map((f) => (
+            <div key={f.key} className="space-y-1">
+              <Label className="text-xs text-muted-foreground">{f.label}</Label>
+              <Input
+                value={values[f.key] ?? ""}
+                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">{f.hint}</p>
+            </div>
+          ))}
+        </Card>
+
+        <Card className="panel space-y-4 p-5">
           <h2 className="text-base font-semibold">Welcome message</h2>
           <Textarea
             rows={6}
@@ -99,6 +124,7 @@ function SettingsPage() {
             Save settings
           </Button>
         </Card>
+
       </div>
     </AdminShell>
   );

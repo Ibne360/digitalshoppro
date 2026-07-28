@@ -89,16 +89,25 @@ export async function editMessage(
   });
 }
 
-export async function answerCallback(callbackQueryId: string, text?: string) {
+export async function answerCallback(callbackQueryId: string, text?: string, alert = false) {
   return telegramCall("answerCallbackQuery", {
     callback_query_id: callbackQueryId,
-    ...(text ? { text, show_alert: false } : {}),
+    ...(text ? { text, show_alert: alert } : {}),
+  });
+}
+
+/** Membership status of a user in a channel/group. Throws when the chat is unreachable. */
+export async function getChatMember(chatId: string | number, userId: number) {
+  return telegramCall<{ status: string }>("getChatMember", {
+    chat_id: chatId,
+    user_id: userId,
   });
 }
 
 export async function getBotInfo() {
   return telegramCall<{ username: string; first_name: string; id: number }>("getMe", {});
 }
+
 
 /** Commands shown in the "/" list and in the Menu button next to the input field. */
 export async function setCommands(

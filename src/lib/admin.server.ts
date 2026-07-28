@@ -218,7 +218,13 @@ const SETTING_KEYS = [
   "binance_pay_id",
   "usdt_rate_bdt",
   "referral_commission_percent",
+  "force_join_enabled",
+  "required_channel",
+  "required_channel_url",
+  "required_group",
+  "required_group_url",
 ];
+
 
 export async function getSettings() {
   const { data } = await supabaseAdmin.from("bot_settings").select("key,value").in("key", SETTING_KEYS);

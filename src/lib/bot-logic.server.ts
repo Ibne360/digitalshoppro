@@ -10,6 +10,8 @@ import {
   type InlineButton,
 } from "./telegram.server";
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
+import { joinCopy, joinGate } from "./join-gate.server";
+
 import {
   createCryptoIntent,
   paymentConfig,
@@ -148,23 +150,26 @@ async function setState(telegramId: number, state: Record<string, unknown>) {
 
 // ---------- keyboards ----------
 
+// Telegram has no button-colour API, so each action carries a fixed colour-coded
+// emoji pair — the same trick the colourful shop bots use.
 function mainMenuRows(lang: Lang): InlineButton[][] {
   return [
+    [{ text: `🛒 ${t(lang, "products")}`, callback_data: "products" }],
     [
-      { text: `🛒 ${t(lang, "products")}`, callback_data: "products" },
-      { text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" },
+      { text: `🏦 ${t(lang, "wallet")}`, callback_data: "wallet" },
+      { text: `📊 ${t(lang, "orders")}`, callback_data: "orders" },
     ],
     [
-      { text: `📦 ${t(lang, "orders")}`, callback_data: "orders" },
-      { text: `🤝 ${t(lang, "refer")}`, callback_data: "refer" },
+      { text: `🟢 ${t(lang, "refer")}`, callback_data: "refer" },
+      { text: `🆘 ${t(lang, "support")}`, callback_data: "support" },
     ],
     [
-      { text: `🎫 ${t(lang, "support")}`, callback_data: "support" },
-      { text: `👤 ${t(lang, "profile")}`, callback_data: "profile" },
+      { text: `🔵 ${t(lang, "profile")}`, callback_data: "profile" },
+      { text: `🌐 ${t(lang, "language")}`, callback_data: "lang" },
     ],
-    [{ text: `🌐 ${t(lang, "language")}`, callback_data: "lang" }],
   ];
 }
+
 
 /** Persistent buttons under the text input field. */
 function persistentKeyboard(lang: Lang) {
@@ -656,11 +661,37 @@ export async function handleUpdate(update: any) {
 
   const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
 
+  // ---- forced join gate ----
+  const gate = await joinGate(user.telegram_id, lang);
+  const isVerifyTap = callback?.data === "joinverify";
+  if (gate && !isVerifyTap) {
+    if (callback) await answerCallback(callback.id).catch(() => undefined);
+    return reply(chatId, gate.text, gate.rows);
+  }
+  if (isVerifyTap) {
+    const copy = joinCopy(lang);
+    if (gate) {
+      await answerCallback(callback.id, `❌ ${copy.fail}`, true).catch(() => undefined);
+      return;
+    }
+    await answerCallback(callback.id, `✅ ${copy.ok}`, false).catch(() => undefined);
+    await editMessage(chatId, callback.message?.message_id, `✅ <b>${copy.ok}</b>`, []).catch(
+      () => undefined,
+    );
+    return reply(
+      chatId,
+      await mainMenuText(user, lang),
+      undefined,
+      persistentKeyboard(lang),
+    ).then(() => reply(chatId, `👇 ${t(lang, "menu")}`, mainMenuRows(lang)));
+  }
+
   // ---- callback queries ----
   if (callback) {
     const data: string = callback.data ?? "";
     const messageId: number = callback.message?.message_id;
     await answerCallback(callback.id).catch(() => undefined);
+
 
     const show = async (text: string, rows?: InlineButton[][]) => {
       await editMessage(chatId, messageId, text, rows).catch(() =>
