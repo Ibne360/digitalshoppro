@@ -115,6 +115,13 @@ export const addProductCodes = createServerFn({ method: "POST" })
     return addCodes(data.productId, data.codes);
   });
 
+export const announceProductToUsers = createServerFn({ method: "POST" })
+  .inputValidator((data: { productId: string; added?: number }) => data)
+  .handler(async ({ data }) => {
+    const { announceProduct } = await import("./admin.server");
+    return announceProduct(data.productId, data.added);
+  });
+
 export const answerTicket = createServerFn({ method: "POST" })
   .inputValidator((data: { id: string; reply: string }) => data)
   .handler(async ({ data }) => {
