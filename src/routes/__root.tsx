@@ -78,13 +78,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Store Console — Telegram Bot Admin" },
+      { title: "Dashboard — Telegram Store Console" },
       {
         name: "description",
-        content: "Admin console for a Telegram digital product store bot.",
+        content: "Live stats for your Telegram store bot: users, orders, revenue and messages.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:title", content: "Dashboard — Telegram Store Console" },
+      { name: "twitter:title", content: "Dashboard — Telegram Store Console" },
+      { property: "og:description", content: "Live stats for your Telegram store bot: users, orders, revenue and messages." },
+      { name: "twitter:description", content: "Live stats for your Telegram store bot: users, orders, revenue and messages." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/97207536-a447-459f-b51d-ceb7a054c81b/id-preview-f9cf3100--1ea120b2-5e86-4448-ad52-ded23a954200.lovable.app-1785273584444.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/97207536-a447-459f-b51d-ceb7a054c81b/id-preview-f9cf3100--1ea120b2-5e86-4448-ad52-ded23a954200.lovable.app-1785273584444.png" },
     ],
     links: [
       {
