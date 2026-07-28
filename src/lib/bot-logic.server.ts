@@ -528,12 +528,17 @@ async function depositInstructions(user: BotUser, lang: Lang, method: string, am
             `<code>${address}</code>`,
             ``,
             `⚠️ Network: <b>BSC (BEP20)</b> · exact amount required.`,
+            ``,
+            `🧾 ${t(lang, "send_txid")}`,
           ]
         : [
             `🟡 <b>${t(lang, "binance")}</b>`,
             ``,
             t(lang, "binance_instructions", { amount: unique.toFixed(2), id: address }),
+            ``,
+            `🧾 ${t(lang, "send_txid")}`,
           ];
+    await setState(user.telegram_id, { awaiting: "txid", method, amount: unique });
     return body.join("\n");
   }
 
@@ -878,6 +883,43 @@ export async function handleUpdate(update: any) {
     const body = await depositInstructions(user, lang, state.method ?? "bep20", amount);
     return reply(chatId, body, [
       [{ text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" }],
+      [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
+    ]);
+  }
+
+  if (state.awaiting === "txid") {
+    const reference = text.trim();
+    if (state.method === "binance") {
+      await setState(user.telegram_id, {});
+      const { submitBinanceReference } = await import("./payments.server");
+      await submitBinanceReference(user.telegram_id, reference, state.amount ?? 0);
+      return reply(chatId, `🧾 ${t(lang, "tx_manual_queued")}`, mainMenuRows(lang));
+    }
+
+    await reply(chatId, `⏳ ${t(lang, "verifying")}`);
+    const { verifyBep20TxHash } = await import("./payments.server");
+    const result = await verifyBep20TxHash(user.telegram_id, reference);
+    if (result.ok) {
+      await setState(user.telegram_id, {});
+      return reply(
+        chatId,
+        `✅ ${t(lang, "tx_verified", {
+          amount: result.amount.toFixed(2),
+          balance: result.balance.toFixed(2),
+        })}`,
+        mainMenuRows(lang),
+      );
+    }
+
+    const reasonKey =
+      result.reason === "format"
+        ? "tx_bad_format"
+        : result.reason === "duplicate"
+          ? "tx_duplicate"
+          : result.reason === "wrong_address"
+            ? "tx_wrong_address"
+            : "tx_not_found";
+    return reply(chatId, `⚠️ ${t(lang, reasonKey)}`, [
       [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
     ]);
   }
