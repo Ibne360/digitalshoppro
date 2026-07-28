@@ -110,31 +110,39 @@ async function requiredTargets(): Promise<JoinTarget[]> {
   return targets;
 }
 
-async function isMember(chat: string, telegramId: number): Promise<boolean> {
+type MemberState = "yes" | "no" | "unknown";
+
+async function memberState(chat: string, telegramId: number): Promise<MemberState> {
   try {
     const result = await getChatMember(chat, telegramId);
-    return OK_STATUS.has(result.status);
+    return OK_STATUS.has(result.status) ? "yes" : "no";
   } catch (error) {
     const text = String(error);
-    // Bot is not in the chat / chat misconfigured → fail open so the store stays usable.
-    if (/chat not found|bot is not a member|not enough rights|CHAT_ADMIN_REQUIRED/i.test(text)) {
-      console.warn(`Force-join check skipped for ${chat}: ${text}`);
-      return true;
+    // Bot is not admin in the chat / chat misconfigured → we cannot verify.
+    if (/chat not found|bot is not a member|not enough rights|CHAT_ADMIN_REQUIRED|member list is inaccessible/i.test(text)) {
+      console.warn(`Force-join check unavailable for ${chat}: ${text}`);
+      return "unknown";
     }
-    return false;
+    return "no";
   }
 }
 
-/** Returns null when the user may proceed, otherwise the join prompt to display. */
+/**
+ * Returns null when the user may proceed, otherwise the join prompt to display.
+ * When `verifying` is true, chats the bot cannot inspect are treated as passed,
+ * so a misconfigured bot never traps the user permanently.
+ */
 export async function joinGate(
   telegramId: number,
   lang: Lang,
+  verifying = false,
 ): Promise<{ text: string; rows: InlineButton[][] } | null> {
   const targets = await requiredTargets();
   if (!targets.length) return null;
 
-  const results = await Promise.all(targets.map((target) => isMember(target.chat, telegramId)));
-  if (results.every(Boolean)) return null;
+  const states = await Promise.all(targets.map((target) => memberState(target.chat, telegramId)));
+  const passed = states.every((s) => (verifying ? s !== "no" : s === "yes"));
+  if (passed) return null;
 
   const copy = TEXTS[lang] ?? TEXTS.en;
   const rows: InlineButton[][] = targets.map((target) => [
