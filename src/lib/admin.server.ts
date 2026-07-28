@@ -229,7 +229,7 @@ export async function saveProduct(input: ProductInput) {
 
   if (input.id) {
     await supabaseAdmin.from("products").update(payload).eq("id", input.id);
-    return { id: input.id };
+    return { id: input.id, announced: { sent: 0, failed: 0 } };
   }
   const { data, error } = await supabaseAdmin
     .from("products")
