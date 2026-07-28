@@ -160,18 +160,44 @@ export async function reconcileBinanceOrder(payload: {
   return { credited: true };
 }
 
+const BSC_RPCS = [
+  "https://bsc-dataseed.binance.org",
+  "https://bsc-dataseed1.defibit.io",
+  "https://rpc.ankr.com/bsc",
+];
+const TRANSFER_TOPIC =
+  "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+async function bscRpc(method: string, params: unknown[]) {
+  for (const url of BSC_RPCS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as { result?: any; error?: any };
+      if (json.error) continue;
+      return json.result ?? null;
+    } catch {
+      continue;
+    }
+  }
+  return undefined; // all RPCs failed
+}
+
 /**
- * Verifies a user-submitted BEP20 transaction hash on-chain and credits the
- * wallet instantly. Returns a machine-readable outcome for the bot to render.
+ * Verifies a user-submitted BEP20 transaction hash directly against a BSC node
+ * (no explorer API key needed) and credits the wallet instantly.
  */
 export async function verifyBep20TxHash(telegramId: number, rawHash: string) {
   const hash = rawHash.trim().toLowerCase();
   if (!/^0x[0-9a-f]{64}$/.test(hash)) return { ok: false as const, reason: "format" };
 
-  const apiKey = process.env.BSCSCAN_API_KEY;
   const cfg = await paymentConfig();
-  const address = cfg.usdt_bep20_address;
-  if (!apiKey || !address) return { ok: false as const, reason: "not_configured" };
+  const address = (cfg.usdt_bep20_address || "").trim().toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return { ok: false as const, reason: "not_configured" };
 
   const { data: used } = await supabaseAdmin
     .from("crypto_payments")
@@ -180,22 +206,24 @@ export async function verifyBep20TxHash(telegramId: number, rawHash: string) {
     .maybeSingle();
   if (used) return { ok: false as const, reason: "duplicate" };
 
-  const url = `https://api.etherscan.io/v2/api?chainid=56&module=account&action=tokentx&contractaddress=${USDT_BEP20_CONTRACT}&address=${address}&page=1&offset=200&sort=desc&apikey=${apiKey}`;
-  const res = await fetch(url);
-  if (!res.ok) {
-    console.error(`BscScan lookup failed [${res.status}]: ${await res.text()}`);
-    return { ok: false as const, reason: "network" };
-  }
-  const json = (await res.json()) as { result?: any[] };
-  const txs = Array.isArray(json.result) ? json.result : [];
-  const tx = txs.find((x) => String(x.hash).toLowerCase() === hash);
-  if (!tx) return { ok: false as const, reason: "not_found" };
-  if (String(tx.to).toLowerCase() !== address.toLowerCase()) {
-    return { ok: false as const, reason: "wrong_address" };
-  }
+  const receipt = await bscRpc("eth_getTransactionReceipt", [hash]);
+  if (receipt === undefined) return { ok: false as const, reason: "network" };
+  if (!receipt) return { ok: false as const, reason: "not_found" };
+  if (String(receipt.status) !== "0x1") return { ok: false as const, reason: "not_found" };
 
-  const value = Number(tx.value) / 10 ** Number(tx.tokenDecimal ?? 18);
+  const pad = (addr: string) => "0x" + "0".repeat(24) + addr.slice(2);
+  const logs: any[] = Array.isArray(receipt.logs) ? receipt.logs : [];
+  const transfer = logs.find(
+    (l) =>
+      String(l.address).toLowerCase() === USDT_BEP20_CONTRACT &&
+      String(l.topics?.[0]).toLowerCase() === TRANSFER_TOPIC &&
+      String(l.topics?.[2]).toLowerCase() === pad(address),
+  );
+  if (!transfer) return { ok: false as const, reason: "wrong_address" };
+
+  const value = Number(BigInt(transfer.data)) / 1e18;
   if (!(value > 0)) return { ok: false as const, reason: "not_found" };
+
 
   const { data: pending } = await supabaseAdmin
     .from("crypto_payments")
