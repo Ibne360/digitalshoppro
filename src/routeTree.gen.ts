@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ProductsRouteImport } from './routes/products'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as ChatsRouteImport } from './routes/chats'
@@ -34,6 +35,11 @@ const SupportRoute = SupportRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProductsRoute = ProductsRouteImport.update({
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
   '/users': typeof UsersRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/orders'
     | '/products'
+    | '/settings'
     | '/sitemap.xml'
     | '/support'
     | '/users'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/orders'
     | '/products'
+    | '/settings'
     | '/sitemap.xml'
     | '/support'
     | '/users'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/orders'
     | '/products'
+    | '/settings'
     | '/sitemap.xml'
     | '/support'
     | '/users'
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   ChatsRoute: typeof ChatsRoute
   OrdersRoute: typeof OrdersRoute
   ProductsRoute: typeof ProductsRoute
+  SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SupportRoute: typeof SupportRoute
   UsersRoute: typeof UsersRoute
@@ -196,6 +209,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/products': {
@@ -263,6 +283,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatsRoute: ChatsRoute,
   OrdersRoute: OrdersRoute,
   ProductsRoute: ProductsRoute,
+  SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SupportRoute: SupportRoute,
   UsersRoute: UsersRoute,
