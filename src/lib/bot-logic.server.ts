@@ -677,7 +677,7 @@ export async function handleUpdate(update: any) {
       chatId,
       await mainMenuText(user, lang),
       undefined,
-      replyKeyboard(mainReplyKeyboard(lang)),
+      persistentKeyboard(lang),
     ).then(() => reply(chatId, `👇 ${t(lang, "menu")}`, mainMenuRows(lang)));
   }
 
