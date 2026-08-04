@@ -160,6 +160,8 @@ export type ProductInput = {
   warranty: string;
   delivery_type: string;
   force_out_of_stock?: boolean;
+  shared_delivery?: boolean;
+  shared_content?: string;
   sort_order: number;
   points_price?: number | null;
 };
