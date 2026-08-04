@@ -253,15 +253,25 @@ export async function saveProduct(input: ProductInput) {
   return { id: data.id, announced };
 }
 
-export async function setProductFlags(
-  id: string,
-  patch: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean },
-) {
-  const payload: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean } = {};
+type ProductFlagPatch = {
+  force_out_of_stock?: boolean;
+  delivery_type?: string;
+  is_active?: boolean;
+  shared_delivery?: boolean;
+  shared_content?: string;
+};
+
+export async function setProductFlags(id: string, patch: ProductFlagPatch) {
+  const payload: Record<string, unknown> = {};
   if (typeof patch.force_out_of_stock === "boolean")
-    payload.force_out_of_stock = patch.force_out_of_stock;
-  if (patch.delivery_type) payload.delivery_type = patch.delivery_type === "manual" ? "manual" : "auto";
-  if (typeof patch.is_active === "boolean") payload.is_active = patch.is_active;
+    payload["force_out_of_stock"] = patch.force_out_of_stock;
+  if (patch.delivery_type)
+    payload["delivery_type"] = patch.delivery_type === "manual" ? "manual" : "auto";
+  if (typeof patch.is_active === "boolean") payload["is_active"] = patch.is_active;
+  if (typeof patch.shared_delivery === "boolean")
+    payload["shared_delivery"] = patch.shared_delivery;
+  if (typeof patch.shared_content === "string")
+    payload["shared_content"] = patch.shared_content.trim() || null;
   if (!Object.keys(payload).length) return { ok: true };
   const { error } = await supabaseAdmin.from("products").update(payload).eq("id", id);
   if (error) throw error;
