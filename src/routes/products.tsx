@@ -56,7 +56,7 @@ type Form = {
 
 const EMPTY: Form = {
   name: "",
-  emoji: "📦",
+  emoji: "",
   description: "",
   category: "General",
   price: 0,
@@ -78,11 +78,20 @@ function ProductsPage() {
   const setFlags = useServerFn(updateProductFlags);
   const qc = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
+  const [newCategory, setNewCategory] = useState(false);
 
   const { data: products = [] } = useQuery({
     queryKey: ["products"],
     queryFn: () => fetchProducts(),
   });
+
+  const categories = Array.from(
+    new Set(
+      (products as any[])
+        .map((p) => String(p.category || "").trim())
+        .filter(Boolean),
+    ),
+  ).sort();
 
   const announceMutation = useMutation({
     mutationFn: (vars: { productId: string; added?: number }) => announce({ data: vars }),
@@ -250,25 +259,55 @@ function ProductsPage() {
 
         <Card className="panel h-fit space-y-3 p-5">
           <h2 className="text-base font-semibold">{form.id ? "Edit product" : "New product"}</h2>
-          <div className="flex gap-2">
-            <Input
-              value={form.emoji}
-              onChange={(e) => setForm({ ...form, emoji: e.target.value })}
-              className="w-16"
-            />
-            <Input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Product name"
-            />
-          </div>
+          <Input
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="Product name (add your own icon here, e.g. 🔥 Netflix)"
+          />
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">Category</Label>
-              <Input
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              />
+              {newCategory ? (
+                <div className="flex gap-2">
+                  <Input
+                    autoFocus
+                    value={form.category}
+                    placeholder="New category name"
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setNewCategory(false)}
+                  >
+                    ✕
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={categories.includes(form.category) ? form.category : ""}
+                  onChange={(e) => {
+                    if (e.target.value === "__new") {
+                      setNewCategory(true);
+                      setForm({ ...form, category: "" });
+                    } else {
+                      setForm({ ...form, category: e.target.value });
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    Select category
+                  </option>
+                  {categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  <option value="__new">+ Create new category…</option>
+                </select>
+              )}
             </div>
             <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">Price (USDT)</Label>
