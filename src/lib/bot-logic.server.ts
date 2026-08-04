@@ -706,10 +706,12 @@ function languageView(lang: Lang) {
 // ---------- update handler ----------
 
 export async function handleUpdate(update: any) {
+  await applyButtonLabels().catch(() => undefined);
   const callback = update.callback_query;
   const message = update.message ?? update.edited_message;
   const from = callback?.from ?? message?.from;
   if (!from) return;
+
 
   const chatId: number = callback?.message?.chat?.id ?? message?.chat?.id;
   const startPayload =
