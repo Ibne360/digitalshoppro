@@ -237,8 +237,19 @@ export async function saveProduct(input: ProductInput) {
 
   if (input.id) {
     await supabaseAdmin.from("products").update(payload).eq("id", input.id);
-    return { id: input.id, announced: { sent: 0, failed: 0 } };
+    return { id: input.id, announced: { sent: 0, failed: 0 }, duplicate: false };
   }
+
+  // Guard against double-clicks / duplicate submissions: same name is only saved once.
+  const { data: existing } = await supabaseAdmin
+    .from("products")
+    .select("id")
+    .ilike("name", payload.name.trim())
+    .maybeSingle();
+  if (existing) {
+    return { id: existing.id, announced: { sent: 0, failed: 0 }, duplicate: true };
+  }
+
   const { data, error } = await supabaseAdmin
     .from("products")
     .insert(payload)
