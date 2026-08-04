@@ -108,7 +108,12 @@ async function requiredTargets(): Promise<JoinTarget[]> {
   const map: Record<string, string> = {};
   for (const row of data ?? []) map[row.key as string] = ((row.value as string) ?? "").trim();
 
-  if (map.force_join_enabled === "off") return [];
+  const cache = (targets: JoinTarget[]) => {
+    targetsCache = { at: Date.now(), targets };
+    return targets;
+  };
+
+  if (map.force_join_enabled === "off") return cache([]);
 
   const targets: JoinTarget[] = [];
   if (map.required_channel) {
@@ -119,7 +124,7 @@ async function requiredTargets(): Promise<JoinTarget[]> {
     const url = linkFor(map.required_group, map.required_group_url);
     if (url) targets.push({ key: "group", chat: map.required_group, url, label: "group" });
   }
-  return targets;
+  return cache(targets);
 }
 
 type MemberState = "yes" | "no" | "unknown";
