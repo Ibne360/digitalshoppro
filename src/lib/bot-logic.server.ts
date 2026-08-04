@@ -284,10 +284,12 @@ async function productDetail(productId: string, lang: Lang) {
     description,
     p.warranty ? `\n🛡 ${t(lang, "warranty")}: <b>${p.warranty}</b>` : "",
     ``,
-    `💵 ${t(lang, "price")}: <b>${money(Number(p.price))}</b>`,
-    `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
+    `💵 ${t(lang, "price")}: <b>${Number(p.price) <= 0 ? "🎁 FREE" : money(Number(p.price))}</b>`,
+    p.shared_delivery
+      ? `♾ ${t(lang, "stock")}: <b>Unlimited</b>`
+      : `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
     `🔥 ${t(lang, "sold")}: <b>${p.sold_count}</b>`,
-    `🚚 ${p.delivery_type === "manual" ? "Manual" : "Auto"} ⚡`,
+    `🚚 ${p.shared_delivery || p.delivery_type !== "manual" ? "Auto" : "Manual"} ⚡`,
     ``,
     `${t(lang, "select_qty")}`,
   ]
@@ -295,7 +297,9 @@ async function productDetail(productId: string, lang: Lang) {
     .join("\n");
 
   const rows: InlineButton[][] = [
-    [1, 2, 3, 5].map((q) => ({ text: `🛒 ${q}`, callback_data: `buy:${productId}:${q}` })),
+    p.shared_delivery
+      ? [{ text: `${Number(p.price) <= 0 ? "🎁 Get it free" : "🛒 Buy"}`, callback_data: `buy:${productId}:1` }]
+      : [1, 2, 3, 5].map((q) => ({ text: `🛒 ${q}`, callback_data: `buy:${productId}:${q}` })),
     [
       { text: `🔄 ${t(lang, "refresh")}`, callback_data: `p:${productId}` },
       { text: `⬅️ ${t(lang, "products")}`, callback_data: "products" },
