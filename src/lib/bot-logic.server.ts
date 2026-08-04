@@ -341,13 +341,42 @@ async function payReferralCommission(buyer: BotUser, total: number) {
   ).catch(() => undefined);
 }
 
-async function purchase(user: BotUser, productId: string, quantity: number, lang: Lang) {
+type PurchaseResult = { text: string; rows?: InlineButton[][] };
+
+/** Contact buttons shown after a completed purchase (manual delivery). */
+async function contactRows(lang: Lang, orderNo?: number | string): Promise<InlineButton[][]> {
+  const rows: InlineButton[][] = [];
+  const tg = (await setting("contact_telegram_username", "")).trim().replace(/^@/, "");
+  const waEnabled = (await setting("contact_whatsapp_enabled", "off")).trim().toLowerCase() === "on";
+  const wa = (await setting("contact_whatsapp_number", "")).replace(/[^\d]/g, "");
+  const note = orderNo ? `Hi, my order #${orderNo} is paid. Please deliver.` : "Hi, I need my order.";
+
+  if (tg) {
+    rows.push([
+      { text: t(lang, "contact_telegram_btn"), url: `https://t.me/${tg}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  if (waEnabled && wa) {
+    rows.push([
+      { text: t(lang, "contact_whatsapp_btn"), url: `https://wa.me/${wa}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  return rows;
+}
+
+async function purchase(
+  user: BotUser,
+  productId: string,
+  quantity: number,
+  lang: Lang,
+): Promise<PurchaseResult> {
   const { data: p } = await supabaseAdmin
     .from("products")
     .select("*")
     .eq("id", productId)
     .maybeSingle();
-  if (!p) return t(lang, "product_not_found");
+  if (!p) return { text: t(lang, "product_not_found") };
+
 
   const unit = Number(p.price);
   const total = unit * quantity;
