@@ -242,6 +242,7 @@ function ProductsPage() {
                     <label className="flex items-center gap-2 text-sm">
                       <Switch
                         checked={(p.delivery_type ?? "auto") === "manual"}
+                        disabled={Boolean(p.shared_delivery)}
                         onCheckedChange={(v) =>
                           flagsMutation.mutate({ id: p.id, delivery_type: v ? "manual" : "auto" })
                         }
@@ -252,11 +253,32 @@ function ProductsPage() {
                           : "Auto delivery (codes)"}
                       </span>
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch
+                        checked={Boolean(p.shared_delivery)}
+                        onCheckedChange={(v) =>
+                          flagsMutation.mutate({ id: p.id, shared_delivery: v })
+                        }
+                      />
+                      <span className="text-muted-foreground">
+                        ♾ Shared for everyone (unlimited, instant)
+                      </span>
+                    </label>
                   </div>
-                  <DeliveryStock
-                    productId={p.id}
-                    onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
-                  />
+                  {p.shared_delivery ? (
+                    <SharedContent
+                      initial={p.shared_content ?? ""}
+                      saving={flagsMutation.isPending}
+                      onSave={(content) =>
+                        flagsMutation.mutate({ id: p.id, shared_content: content })
+                      }
+                    />
+                  ) : (
+                    <DeliveryStock
+                      productId={p.id}
+                      onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
+                    />
+                  )}
                 </div>
               );
             })}
