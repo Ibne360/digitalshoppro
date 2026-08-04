@@ -915,12 +915,13 @@ function languageView(lang: Lang) {
 // ---------- update handler ----------
 
 export async function handleUpdate(update: any) {
-  await applyButtonLabels().catch(() => undefined);
   const callback = update.callback_query;
   const message = update.message ?? update.edited_message;
   const from = callback?.from ?? message?.from;
   if (!from) return;
 
+  // Ack the tap immediately so Telegram stops the spinner on the button.
+  if (callback) background(answerCallback(callback.id));
 
   const chatId: number = callback?.message?.chat?.id ?? message?.chat?.id;
   const startPayload =
@@ -928,12 +929,16 @@ export async function handleUpdate(update: any) {
       ? message.text.slice(7).trim()
       : undefined;
 
-  const user = await getOrCreateUser(from, startPayload);
+  // Labels + user load in parallel instead of one after the other.
+  const [, user] = await Promise.all([
+    applyButtonLabels().catch(() => undefined),
+    getOrCreateUser(from, startPayload),
+  ]);
   if (user.is_banned) return;
   const lang = normalizeLang(user.language);
 
   if (message) {
-    await logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
+    logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
   }
 
   const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
@@ -942,7 +947,6 @@ export async function handleUpdate(update: any) {
   const isVerifyTap = callback?.data === "joinverify";
   const gate = await joinGate(user.telegram_id, lang, isVerifyTap);
   if (gate && !isVerifyTap) {
-    if (callback) await answerCallback(callback.id).catch(() => undefined);
     return reply(chatId, gate.text, gate.rows);
   }
   if (isVerifyTap) {
@@ -951,7 +955,7 @@ export async function handleUpdate(update: any) {
       await answerCallback(callback.id, `❌ ${copy.fail}`, true).catch(() => undefined);
       return;
     }
-    await answerCallback(callback.id, `✅ ${copy.ok}`, false).catch(() => undefined);
+    background(answerCallback(callback.id, `✅ ${copy.ok}`, false));
     await editMessage(chatId, callback.message?.message_id, `✅ <b>${copy.ok}</b>`, []).catch(
       () => undefined,
     );
@@ -967,15 +971,14 @@ export async function handleUpdate(update: any) {
   if (callback) {
     const data: string = callback.data ?? "";
     const messageId: number = callback.message?.message_id;
-    await answerCallback(callback.id).catch(() => undefined);
-
 
     const show = async (text: string, rows?: InlineButton[][]) => {
       await editMessage(chatId, messageId, text, rows).catch(() =>
         sendMessage(chatId, text, rows),
       );
-      await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
+      logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
     };
+
 
     if (data === "menu") return show(await mainMenuText(user, lang), mainMenuRows(lang));
     if (data === "products") {
