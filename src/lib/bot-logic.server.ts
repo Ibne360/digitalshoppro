@@ -68,6 +68,15 @@ function background(promise: Promise<unknown>) {
   void promise.catch(() => undefined);
 }
 
+/** Waits at most `ms` for slow external work, then continues (work keeps running). */
+async function raceTimeout(promise: Promise<unknown>, ms: number) {
+  background(promise);
+  await Promise.race([
+    promise.catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, ms)),
+  ]);
+}
+
 function logMessage(
   telegramId: number,
   direction: "in" | "out",
