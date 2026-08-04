@@ -398,13 +398,38 @@ function ProductsPage() {
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <span className="text-sm">Auto delivery (codes)</span>
-            <Switch
-              checked={form.delivery_type === "auto"}
-              onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
-            />
+          <div className="space-y-2 rounded-lg border border-border px-3 py-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm">♾ Shared for everyone (unlimited, instant)</span>
+              <Switch
+                checked={form.shared_delivery}
+                onCheckedChange={(v) => setForm({ ...form, shared_delivery: v })}
+              />
+            </div>
+            {form.shared_delivery ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  One post delivered to every buyer — never runs out. Set price 0 to give it free.
+                </p>
+                <Textarea
+                  value={form.shared_content}
+                  onChange={(e) => setForm({ ...form, shared_content: e.target.value })}
+                  placeholder={"Free method post…\nStep 1: …\nStep 2: …"}
+                  rows={6}
+                />
+              </>
+            ) : null}
           </div>
+
+          {!form.shared_delivery ? (
+            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+              <span className="text-sm">Auto delivery (codes)</span>
+              <Switch
+                checked={form.delivery_type === "auto"}
+                onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
+              />
+            </div>
+          ) : null}
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
             <span className="text-sm">Show as out of stock</span>
             <Switch
