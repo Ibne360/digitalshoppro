@@ -46,29 +46,45 @@ function randomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
+/** Short-lived settings cache so a button tap does not re-query the DB every time. */
+const settingCache = new Map<string, { at: number; value: string }>();
+const SETTING_TTL = 30_000;
+
 async function setting(key: string, fallback = "") {
+  const hit = settingCache.get(key);
+  if (hit && Date.now() - hit.at < SETTING_TTL) return hit.value || fallback;
   const { data } = await supabaseAdmin
     .from("bot_settings")
     .select("value")
     .eq("key", key)
     .maybeSingle();
-  return (data?.value as string | null) ?? fallback;
+  const value = (data?.value as string | null) ?? "";
+  settingCache.set(key, { at: Date.now(), value });
+  return value || fallback;
 }
 
-async function logMessage(
+/** Runs background work without blocking the reply to the user. */
+function background(promise: Promise<unknown>) {
+  void promise.catch(() => undefined);
+}
+
+function logMessage(
   telegramId: number,
   direction: "in" | "out",
   text: string | null,
   updateId?: number,
   raw?: unknown,
 ) {
-  await supabaseAdmin.from("messages").insert({
-    telegram_id: telegramId,
-    direction,
-    text,
-    update_id: updateId ?? null,
-    raw: (raw as never) ?? null,
-  });
+  // Fire-and-forget: message logging must never delay the bot's response.
+  background(
+    supabaseAdmin.from("messages").insert({
+      telegram_id: telegramId,
+      direction,
+      text,
+      update_id: updateId ?? null,
+      raw: (raw as never) ?? null,
+    }) as unknown as Promise<unknown>,
+  );
 }
 
 async function reply(
@@ -78,7 +94,7 @@ async function reply(
   replyMarkup?: Record<string, unknown>,
 ) {
   await sendMessage(chatId, text, rows, replyMarkup);
-  await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
+  logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
 }
 
 async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUser> {
