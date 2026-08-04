@@ -263,7 +263,7 @@ export async function saveProduct(input: ProductInput) {
       failed: 0,
     }));
   }
-  return { id: data.id, announced };
+  return { id: data.id, announced, duplicate: false };
 }
 
 type ProductFlagPatch = {
