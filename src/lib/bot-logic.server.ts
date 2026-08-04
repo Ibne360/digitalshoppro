@@ -813,7 +813,7 @@ async function depositInstructions(user: BotUser, lang: Lang, method: string, am
           ``,
           `🧾 ${t(lang, "send_txid")}`,
         ];
-  await setState(user.telegram_id, { awaiting: "txid", method, amount: unique });
+  await setState(user.telegram_id, { awaiting: "txid", method, amount: unique }, user.state);
   return body.join("\n");
 }
 
@@ -1198,7 +1198,7 @@ export async function handleUpdate(update: any) {
   if (state.awaiting === "amount") {
     const amount = parseFloat(text.replace(/[^0-9.]/g, ""));
     if (!amount || amount <= 0) return reply(chatId, `⚠️ ${t(lang, "invalid_amount")}`);
-    await setState(user.telegram_id, {});
+    await setState(user.telegram_id, {}, user.state);
     const body = await depositInstructions(user, lang, state.method ?? "bep20", amount);
     return reply(chatId, body, [
       [{ text: `💰 ${t(lang, "wallet")}`, callback_data: "wallet" }],
@@ -1218,7 +1218,7 @@ export async function handleUpdate(update: any) {
       const { verifyBinanceTxId, submitBinanceReference } = await import("./payments.server");
       result = await verifyBinanceTxId(user.telegram_id, reference);
       if (!result.ok && result.reason === "not_configured") {
-        await setState(user.telegram_id, {});
+        await setState(user.telegram_id, {}, user.state);
         await submitBinanceReference(user.telegram_id, reference, state.amount ?? 0);
         return reply(chatId, `🧾 ${t(lang, "tx_manual_queued")}`, mainMenuRows(lang));
       }
@@ -1228,7 +1228,7 @@ export async function handleUpdate(update: any) {
     }
 
     if (result.ok) {
-      await setState(user.telegram_id, {});
+      await setState(user.telegram_id, {}, user.state);
       return reply(
         chatId,
         `✅ ${t(lang, "tx_verified", {
@@ -1254,7 +1254,7 @@ export async function handleUpdate(update: any) {
 
 
   if (state.awaiting === "support") {
-    await setState(user.telegram_id, {});
+    await setState(user.telegram_id, {}, user.state);
     await supabaseAdmin.from("support_tickets").insert({
       telegram_id: user.telegram_id,
       topic: state.topic ?? "other",
