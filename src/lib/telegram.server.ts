@@ -124,3 +124,39 @@ export async function setCommands(
 export async function setMenuButtonCommands() {
   return telegramCall("setChatMenuButton", { menu_button: { type: "commands" } });
 }
+
+/** Send a photo with an HTML caption (caption limit is 1024 chars). */
+export async function sendPhoto(
+  chatId: number | string,
+  photo: string,
+  caption: string,
+  rows?: InlineButton[][],
+) {
+  return telegramCall("sendPhoto", {
+    chat_id: chatId,
+    photo,
+    caption,
+    parse_mode: "HTML",
+    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+  });
+}
+
+/** Edit the caption of a photo message. */
+export async function editCaption(
+  chatId: number | string,
+  messageId: number,
+  caption: string,
+  rows?: InlineButton[][],
+) {
+  return telegramCall("editMessageCaption", {
+    chat_id: chatId,
+    message_id: messageId,
+    caption,
+    parse_mode: "HTML",
+    ...(rows ? { reply_markup: keyboard(rows) } : {}),
+  });
+}
+
+export async function deleteMessage(chatId: number | string, messageId: number) {
+  return telegramCall("deleteMessage", { chat_id: chatId, message_id: messageId });
+}
