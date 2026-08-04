@@ -979,6 +979,19 @@ export async function handleUpdate(update: any) {
   if (gate && !isVerifyTap) {
     return reply(chatId, gate.text, gate.rows);
   }
+  if (!gate && !isVerifyTap && persistedVerifiedUntil <= Date.now()) {
+    const nextState = {
+      ...(user.state ?? {}),
+      [JOIN_VERIFIED_KEY]: Date.now() + JOIN_VERIFIED_TTL,
+    };
+    user.state = nextState;
+    background(
+      supabaseAdmin
+        .from("bot_users")
+        .update({ state: nextState as never })
+        .eq("telegram_id", user.telegram_id) as unknown as Promise<unknown>,
+    );
+  }
   if (isVerifyTap) {
     const copy = joinCopy(lang);
     if (gate) {
