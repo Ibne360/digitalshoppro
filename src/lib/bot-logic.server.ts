@@ -401,9 +401,9 @@ async function lastDepositMethod(telegramId: number): Promise<string> {
     .limit(1);
   const map: Record<string, string> = {
     binance: "Binance Pay",
+    binance_pay: "Binance Pay",
     usdt: "USDT (BEP20)",
-    bkash: "bKash",
-    nagad: "Nagad",
+    usdt_bep20: "USDT (BEP20)",
     admin: "Added by admin",
   };
   const m = String(data?.[0]?.method ?? "").toLowerCase();
@@ -728,68 +728,46 @@ function depositMethods(lang: Lang) {
   const rows: InlineButton[][] = [
     [{ text: `🟡 ${t(lang, "binance")}`, callback_data: "dep:binance" }],
     [{ text: `🟢 ${t(lang, "usdt")}`, callback_data: "dep:bep20" }],
-    [
-      { text: `🩷 ${t(lang, "bkash")}`, callback_data: "dep:bkash" },
-      { text: `🧡 ${t(lang, "nagad")}`, callback_data: "dep:nagad" },
-    ],
     [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "wallet" }],
   ];
   return { text: `➕ <b>${t(lang, "deposit")}</b>\n\n${t(lang, "choose_method")}`, rows };
 }
 
 async function depositInstructions(user: BotUser, lang: Lang, method: string, amount: number) {
-  const cfg = await paymentConfig();
-
-  if (method === "bep20" || method === "binance") {
-    const { address, unique } = await createCryptoIntent(
-      user.telegram_id,
-      method as "binance" | "bep20",
-      amount,
-    );
-    if (!address) {
-      return `⚠️ ${method === "bep20" ? "USDT (BEP20)" : "Binance Pay"} is not configured yet. Please contact support.`;
-    }
-    const body =
-      method === "bep20"
-        ? [
-            `🟢 <b>${t(lang, "usdt")}</b>`,
-            ``,
-            t(lang, "crypto_instructions", { amount: unique.toFixed(2) }),
-            ``,
-            `<code>${address}</code>`,
-            ``,
-            `⚠️ Network: <b>BSC (BEP20)</b> · exact amount required.`,
-            ``,
-            `🧾 ${t(lang, "send_txid")}`,
-          ]
-        : [
-            `🟡 <b>${t(lang, "binance")}</b>`,
-            ``,
-            t(lang, "binance_instructions", { amount: unique.toFixed(2), id: address }),
-            ``,
-            `🧾 ${t(lang, "send_txid")}`,
-          ];
-    await setState(user.telegram_id, { awaiting: "txid", method, amount: unique });
-    return body.join("\n");
+  if (method !== "bep20" && method !== "binance") {
+    return `⚠️ ${t(lang, "choose_method")}`;
   }
 
-  const number = method === "bkash" ? cfg.bkash_number : cfg.nagad_number;
-  const rate = parseFloat(cfg.usdt_rate_bdt || "125") || 125;
-  const amountBdt = Math.round(amount * rate);
-  await setState(user.telegram_id, { awaiting: "proof", method, amount });
-  return [
-    `${method === "bkash" ? "🩷" : "🧡"} <b>${t(lang, method)}</b>`,
-    ``,
-    t(lang, "manual_instructions", {
-      amount_bdt: amountBdt,
-      number,
-      method: t(lang, method),
-    }),
-    ``,
-    `💵 ${amount.toFixed(2)} USDT × ${rate} BDT`,
-    ``,
-    `📩 ${t(lang, "awaiting_proof")}`,
-  ].join("\n");
+  const { address, unique } = await createCryptoIntent(
+    user.telegram_id,
+    method as "binance" | "bep20",
+    amount,
+  );
+  if (!address) {
+    return `⚠️ ${method === "bep20" ? "USDT (BEP20)" : "Binance Pay"} is not configured yet. Please contact support.`;
+  }
+  const body =
+    method === "bep20"
+      ? [
+          `🟢 <b>${t(lang, "usdt")}</b>`,
+          ``,
+          t(lang, "crypto_instructions", { amount: unique.toFixed(2) }),
+          ``,
+          `<code>${address}</code>`,
+          ``,
+          `⚠️ Network: <b>BSC (BEP20)</b> · exact amount required.`,
+          ``,
+          `🧾 ${t(lang, "send_txid")}`,
+        ]
+      : [
+          `🟡 <b>${t(lang, "binance")}</b>`,
+          ``,
+          t(lang, "binance_instructions", { amount: unique.toFixed(2), id: address }),
+          ``,
+          `🧾 ${t(lang, "send_txid")}`,
+        ];
+  await setState(user.telegram_id, { awaiting: "txid", method, amount: unique });
+  return body.join("\n");
 }
 
 // ---------- other views ----------
@@ -1213,20 +1191,6 @@ export async function handleUpdate(update: any) {
     ]);
   }
 
-  if (state.awaiting === "proof") {
-    await setState(user.telegram_id, {});
-    await supabaseAdmin.from("transactions").insert({
-      telegram_id: user.telegram_id,
-      amount: state.amount ?? 0,
-      kind: "deposit",
-      method: state.method ?? "manual",
-      status: "pending",
-      reference: text.slice(0, 200),
-      sender_info: text.slice(0, 200),
-      note: "Manual payment proof from bot",
-    });
-    return reply(chatId, `🧾 ${t(lang, "topup_pending")}`, mainMenuRows(lang));
-  }
 
   if (state.awaiting === "support") {
     await setState(user.telegram_id, {});

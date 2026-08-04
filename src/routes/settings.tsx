@@ -17,12 +17,12 @@ export const Route = createFileRoute("/settings")({
       { title: "Payments & Settings — Telegram Store Console" },
       {
         name: "description",
-        content: "Configure Binance Pay, USDT BEP20, bKash, Nagad and referral commission.",
+        content: "Configure Binance Pay, USDT BEP20 auto-verification and referral commission.",
       },
       { property: "og:title", content: "Payments & Settings — Telegram Store Console" },
       {
         property: "og:description",
-        content: "Configure Binance Pay, USDT BEP20, bKash, Nagad and referral commission.",
+        content: "Configure Binance Pay, USDT BEP20 auto-verification and referral commission.",
       },
     ],
   }),
@@ -36,9 +36,6 @@ const FIELDS: { key: string; label: string; hint?: string }[] = [
     label: "USDT BEP20 address",
     hint: "BSC wallet used for automatic reconciliation",
   },
-  { key: "bkash_number", label: "bKash number", hint: "Send Money number" },
-  { key: "nagad_number", label: "Nagad number", hint: "Send Money number" },
-  { key: "usdt_rate_bdt", label: "USDT → BDT rate", hint: "Used for bKash / Nagad amounts" },
   { key: "referral_commission_percent", label: "Referral commission %", hint: "Paid on each purchase" },
   {
     key: "admin_telegram_id",

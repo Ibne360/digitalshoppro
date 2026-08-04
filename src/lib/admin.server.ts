@@ -338,11 +338,8 @@ export async function addCodes(productId: string, codes: string[]) {
 const SETTING_KEYS = [
   "welcome_message",
   "admin_telegram_id",
-  "bkash_number",
-  "nagad_number",
   "usdt_bep20_address",
   "binance_pay_id",
-  "usdt_rate_bdt",
   "referral_commission_percent",
   "force_join_enabled",
   "required_channel",
