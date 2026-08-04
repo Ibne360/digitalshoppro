@@ -227,6 +227,8 @@ export async function saveProduct(input: ProductInput) {
     warranty: input.warranty || null,
     delivery_type: input.delivery_type || "auto",
     force_out_of_stock: input.force_out_of_stock ?? false,
+    shared_delivery: input.shared_delivery ?? false,
+    shared_content: (input.shared_content ?? "").trim() || null,
     sort_order: Math.trunc(input.sort_order ?? 0),
     points_price: input.points_price ?? null,
   };
