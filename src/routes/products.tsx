@@ -108,6 +108,8 @@ function ProductsPage() {
       id: string;
       force_out_of_stock?: boolean;
       delivery_type?: string;
+      shared_delivery?: boolean;
+      shared_content?: string;
     }) => setFlags({ data: vars }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
     onError: (e: Error) => toast.error(e.message),
