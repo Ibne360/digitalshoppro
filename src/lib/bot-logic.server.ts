@@ -12,6 +12,8 @@ import {
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
 import { joinCopy, joinGate } from "./join-gate.server";
 import { notifyAdminNewOrder } from "./notify.server";
+import { applyButtonLabels } from "./labels.server";
+
 
 import {
   createCryptoIntent,
