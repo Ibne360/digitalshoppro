@@ -63,6 +63,12 @@ async function setting(key: string, fallback = "") {
   return value || fallback;
 }
 
+/** Called by the admin panel after saving settings so changes apply instantly. */
+export function clearBotCaches() {
+  settingCache.clear();
+  clearJoinGateCache();
+}
+
 /** Runs background work without blocking the reply to the user. */
 function background(promise: Promise<unknown>) {
   void promise.catch(() => undefined);
