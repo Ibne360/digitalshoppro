@@ -262,7 +262,13 @@ type ProductFlagPatch = {
 };
 
 export async function setProductFlags(id: string, patch: ProductFlagPatch) {
-  const payload: Record<string, unknown> = {};
+  const payload: {
+    force_out_of_stock?: boolean;
+    delivery_type?: string;
+    is_active?: boolean;
+    shared_delivery?: boolean;
+    shared_content?: string | null;
+  } = {};
   if (typeof patch.force_out_of_stock === "boolean")
     payload["force_out_of_stock"] = patch.force_out_of_stock;
   if (patch.delivery_type)
