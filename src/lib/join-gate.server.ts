@@ -157,9 +157,17 @@ export async function joinGate(
   const targets = await requiredTargets();
   if (!targets.length) return null;
 
+  // Recently verified users skip the Telegram round-trip entirely (instant taps).
+  const cached = verifiedUntil.get(telegramId);
+  if (!verifying && cached && cached > Date.now()) return null;
+
   const states = await Promise.all(targets.map((target) => memberState(target.chat, telegramId)));
   const passed = states.every((s) => (verifying ? s !== "no" : s === "yes"));
-  if (passed) return null;
+  if (passed) {
+    verifiedUntil.set(telegramId, Date.now() + VERIFIED_TTL);
+    return null;
+  }
+  verifiedUntil.delete(telegramId);
 
   const copy = TEXTS[lang] ?? TEXTS.en;
   const rows: InlineButton[][] = targets.map((target) => [
