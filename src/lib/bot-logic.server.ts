@@ -422,13 +422,19 @@ async function purchase(
 
   if (available < quantity) {
     await supabaseAdmin.from("orders").update({ status: "preorder" }).eq("id", order!.id);
-    return [
-      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
-      `${p.emoji} ${p.name} × ${quantity}`,
-      `${t(lang, "total")}: <b>${money(total)}</b>`,
-      ``,
-      `⏳ ${t(lang, "out_of_stock_notice")}`,
-    ].join("\n");
+    return {
+      text: [
+        `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
+        `${p.emoji} ${p.name} × ${quantity}`,
+        `${t(lang, "total")}: <b>${money(total)}</b>`,
+        ``,
+        `⏳ ${t(lang, "out_of_stock_notice")}`,
+        ``,
+        `📩 ${t(lang, "contact_after_order")}`,
+      ].join("\n"),
+      rows: await contactRows(lang, order?.order_no as number),
+    };
+
   }
 
   const usedCodes = (codes ?? []).slice(0, quantity);
