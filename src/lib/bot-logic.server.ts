@@ -238,8 +238,14 @@ async function productListRows(lang: Lang): Promise<{ text: string; rows: Inline
 
   const rows: InlineButton[][] = enriched.map((e) => [
     {
-      text: `${e.dot} ${e.p.emoji} ${e.p.name} — $${Number(e.p.price).toFixed(2)} (${
-        e.stock > 0 ? `${t(lang, "stock")}: ${e.stock}` : t(lang, "out_of_stock")
+      text: `${e.dot} ${e.p.emoji} ${e.p.name} — ${
+        Number(e.p.price) <= 0 ? "🎁 FREE" : `$${Number(e.p.price).toFixed(2)}`
+      } (${
+        e.p.shared_delivery
+          ? "♾"
+          : e.stock > 0
+            ? `${t(lang, "stock")}: ${e.stock}`
+            : t(lang, "out_of_stock")
       })`,
       callback_data: `p:${e.p.id}`,
     },
