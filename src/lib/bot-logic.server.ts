@@ -444,8 +444,83 @@ async function purchase(
     .maybeSingle();
   if (!p) return { text: t(lang, "product_not_found") };
 
-
   const unit = Number(p.price);
+
+  // ---- shared delivery: one post for everyone, unlimited, instant ----
+  if (p.shared_delivery) {
+    if (p.force_out_of_stock) {
+      return { text: `⛔️ ${t(lang, "out_of_stock")}` };
+    }
+    const content = String(p.shared_content ?? "").trim();
+    if (!content) {
+      return { text: `⚠️ ${t(lang, "out_of_stock")}` };
+    }
+    const sharedTotal = unit; // always a single copy
+    if (Number(user.balance) < sharedTotal) {
+      return {
+        text: [
+          `${p.emoji} ${p.name}`,
+          `${t(lang, "total")}: <b>${money(sharedTotal)}</b>`,
+          ``,
+          `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
+          t(lang, "topup_hint"),
+        ].join("\n"),
+      };
+    }
+
+    const { data: sharedOrder } = await supabaseAdmin
+      .from("orders")
+      .insert({
+        telegram_id: user.telegram_id,
+        product_id: productId,
+        product_name: p.name,
+        quantity: 1,
+        unit_price: unit,
+        total: sharedTotal,
+        payment_method: "wallet",
+        status: "completed",
+        delivered_codes: [content],
+      })
+      .select("*")
+      .single();
+
+    const balanceLeft = Number(user.balance) - sharedTotal;
+    if (sharedTotal > 0) {
+      await supabaseAdmin
+        .from("bot_users")
+        .update({ balance: balanceLeft })
+        .eq("telegram_id", user.telegram_id);
+      await supabaseAdmin.from("transactions").insert({
+        telegram_id: user.telegram_id,
+        amount: -sharedTotal,
+        kind: "purchase",
+        method: "wallet",
+        note: `${p.name} × 1`,
+      });
+      await payReferralCommission(user, sharedTotal);
+    }
+
+    await supabaseAdmin
+      .from("products")
+      .update({ sold_count: (p.sold_count ?? 0) + 1 })
+      .eq("id", productId);
+
+    return {
+      text: [
+        `✅ <b>${t(lang, "order_completed")}</b> #${sharedOrder?.order_no}`,
+        `${p.emoji} ${p.name}`,
+        `${t(lang, "paid")}: <b>${sharedTotal > 0 ? money(sharedTotal) : "🎁 FREE"}</b>`,
+        ``,
+        `🔑 ${t(lang, "your_items")}:`,
+        ``,
+        escapeHtml(content),
+        ``,
+        `💰 ${t(lang, "new_balance")}: <b>${money(balanceLeft)}</b>`,
+      ].join("\n"),
+      rows: [[{ text: `⬅️ ${t(lang, "products")}`, callback_data: "products" }]],
+    };
+  }
+
   const total = unit * quantity;
 
   const { data: codes } = await supabaseAdmin
