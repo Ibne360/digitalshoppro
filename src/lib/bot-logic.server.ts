@@ -198,12 +198,13 @@ async function mainMenuText(user: BotUser, lang: Lang) {
 // ---------- products ----------
 
 async function stockOf(product: any) {
+  if (product.force_out_of_stock) return 0;
+  if (product.shared_delivery) return 9999;
   const { count } = await supabaseAdmin
     .from("product_codes")
     .select("id", { count: "exact", head: true })
     .eq("product_id", product.id)
     .eq("is_sold", false);
-  if (product.force_out_of_stock) return 0;
   return (count ?? 0) + Number(product.stock_quantity ?? 0);
 }
 
