@@ -24,8 +24,6 @@ export const BUTTON_KEYS: { key: string; group: string; label: string }[] = [
   { key: "deposit", group: "Wallet", label: "Deposit" },
   { key: "binance", group: "Wallet", label: "Binance Pay" },
   { key: "usdt", group: "Wallet", label: "USDT (BEP20)" },
-  { key: "bkash", group: "Wallet", label: "bKash" },
-  { key: "nagad", group: "Wallet", label: "Nagad" },
   { key: "my_tickets", group: "Support", label: "My tickets" },
   { key: "support_center", group: "Support", label: "Support centre title" },
   { key: "contact_telegram_btn", group: "After purchase", label: "Contact on Telegram button" },

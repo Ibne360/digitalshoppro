@@ -15,11 +15,8 @@ export async function settings(keys: string[]) {
 
 export async function paymentConfig() {
   return settings([
-    "bkash_number",
-    "nagad_number",
     "usdt_bep20_address",
     "binance_pay_id",
-    "usdt_rate_bdt",
     "referral_commission_percent",
   ]);
 }
