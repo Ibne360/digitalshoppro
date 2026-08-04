@@ -1122,7 +1122,7 @@ export async function handleUpdate(update: any) {
     return reply(chatId, v.text, v.rows);
   }
   if (text.startsWith("/wallet") || text.startsWith("/balance") || matches("wallet")) {
-    await reconcileBep20().catch(() => undefined);
+    await raceTimeout(reconcileBep20(), 1200);
     const fresh = await getOrCreateUser(from);
     const v = await walletView(fresh, lang);
     return reply(chatId, v.text, v.rows);
