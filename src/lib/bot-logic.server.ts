@@ -1004,7 +1004,8 @@ export async function handleUpdate(update: any) {
 
     }
     if (data === "wallet") {
-      await reconcileBep20().catch(() => undefined);
+      // Give reconciliation a short window, then show the wallet regardless.
+      await raceTimeout(reconcileBep20(), 1200);
       const fresh = await getOrCreateUser(from);
       const v = await walletView(fresh, lang);
       return show(v.text, v.rows);
