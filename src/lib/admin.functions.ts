@@ -81,6 +81,7 @@ export const upsertProduct = createServerFn({ method: "POST" }).middleware([requ
       stock_quantity: number;
       low_stock_threshold: number;
       warranty: string;
+      image_url?: string;
       delivery_type: string;
       force_out_of_stock?: boolean;
       shared_delivery?: boolean;

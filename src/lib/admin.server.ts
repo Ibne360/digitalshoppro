@@ -225,6 +225,7 @@ export async function saveProduct(input: ProductInput) {
     stock_quantity: Math.max(0, Math.trunc(input.stock_quantity ?? 0)),
     low_stock_threshold: Math.max(0, Math.trunc(input.low_stock_threshold ?? 3)),
     warranty: input.warranty || null,
+    image_url: (input.image_url ?? "").trim() || null,
     delivery_type: input.delivery_type || "auto",
     force_out_of_stock: input.force_out_of_stock ?? false,
     shared_delivery: input.shared_delivery ?? false,

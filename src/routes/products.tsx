@@ -49,6 +49,7 @@ type Form = {
   stock_quantity: number;
   low_stock_threshold: number;
   warranty: string;
+  image_url: string;
   delivery_type: string;
   force_out_of_stock: boolean;
   shared_delivery: boolean;
@@ -66,6 +67,7 @@ const EMPTY: Form = {
   stock_quantity: 0,
   low_stock_threshold: 3,
   warranty: "",
+  image_url: "",
   delivery_type: "auto",
   force_out_of_stock: false,
   shared_delivery: false,
@@ -204,6 +206,7 @@ function ProductsPage() {
                             stock_quantity: Number(p.stock_quantity ?? 0),
                             low_stock_threshold: threshold,
                             warranty: p.warranty ?? "",
+                            image_url: p.image_url ?? "",
                             delivery_type: p.delivery_type ?? "auto",
                             sort_order: Number(p.sort_order ?? 0),
                           })
@@ -390,7 +393,26 @@ function ProductsPage() {
 
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground">
-              Description — one feature per line, shown as ✦ bullets in the bot
+              Image URL — shown as a photo above the product details in the bot
+            </Label>
+            <Input
+              value={form.image_url}
+              onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+              placeholder="https://example.com/product.jpg"
+            />
+            {form.image_url.trim() ? (
+              <img
+                src={form.image_url}
+                alt="Product preview"
+                className="mt-2 max-h-44 w-full rounded-lg border border-border object-cover"
+                onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
+              />
+            ) : null}
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">
+              Description — shown in a highlighted quote block in the bot
             </Label>
             <Textarea
               value={form.description}
