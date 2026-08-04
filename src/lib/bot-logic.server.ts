@@ -36,6 +36,9 @@ type BotUser = {
   state: Record<string, unknown>;
 };
 
+const JOIN_VERIFIED_KEY = "_joinVerifiedUntil";
+const JOIN_VERIFIED_TTL = 30 * 60_000;
+
 const CURRENCY = "USDT";
 
 function money(n: number) {
@@ -121,14 +124,17 @@ async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUse
     .maybeSingle();
 
   if (existing) {
-    await supabaseAdmin
-      .from("bot_users")
-      .update({
-        username: from.username ?? existing.username,
-        first_name: from.first_name ?? existing.first_name,
-        last_seen_at: new Date().toISOString(),
-      })
-      .eq("telegram_id", telegramId);
+    // Presence tracking is useful, but it must not block every button response.
+    background(
+      supabaseAdmin
+        .from("bot_users")
+        .update({
+          username: from.username ?? existing.username,
+          first_name: from.first_name ?? existing.first_name,
+          last_seen_at: new Date().toISOString(),
+        })
+        .eq("telegram_id", telegramId) as unknown as Promise<unknown>,
+    );
     return existing as unknown as BotUser;
   }
 
@@ -175,10 +181,20 @@ async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUse
   return created as unknown as BotUser;
 }
 
-async function setState(telegramId: number, state: Record<string, unknown>) {
+async function setState(
+  telegramId: number,
+  state: Record<string, unknown>,
+  currentState?: Record<string, unknown>,
+) {
+  const verifiedUntil = Number(currentState?.[JOIN_VERIFIED_KEY] ?? 0);
   await supabaseAdmin
     .from("bot_users")
-    .update({ state: state as never })
+    .update({
+      state: {
+        ...state,
+        ...(verifiedUntil > Date.now() ? { [JOIN_VERIFIED_KEY]: verifiedUntil } : {}),
+      } as never,
+    })
     .eq("telegram_id", telegramId);
 }
 
@@ -956,11 +972,10 @@ export async function handleUpdate(update: any) {
     logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
   }
 
-  const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
-
   // ---- forced join gate ----
   const isVerifyTap = callback?.data === "joinverify";
-  const gate = await joinGate(user.telegram_id, lang, isVerifyTap);
+  const persistedVerifiedUntil = Number(user.state?.[JOIN_VERIFIED_KEY] ?? 0);
+  const gate = await joinGate(user.telegram_id, lang, isVerifyTap, persistedVerifiedUntil);
   if (gate && !isVerifyTap) {
     return reply(chatId, gate.text, gate.rows);
   }
@@ -970,6 +985,15 @@ export async function handleUpdate(update: any) {
       await answerCallback(callback.id, `❌ ${copy.fail}`, true).catch(() => undefined);
       return;
     }
+    const nextState = {
+      ...(user.state ?? {}),
+      [JOIN_VERIFIED_KEY]: Date.now() + JOIN_VERIFIED_TTL,
+    };
+    await supabaseAdmin
+      .from("bot_users")
+      .update({ state: nextState as never })
+      .eq("telegram_id", user.telegram_id);
+    user.state = nextState;
     background(answerCallback(callback.id, `✅ ${copy.ok}`, false));
     await editMessage(chatId, callback.message?.message_id, `✅ <b>${copy.ok}</b>`, []).catch(
       () => undefined,
@@ -1031,7 +1055,7 @@ export async function handleUpdate(update: any) {
     }
     if (data.startsWith("dep:")) {
       const method = data.slice(4);
-      await setState(user.telegram_id, { awaiting: "amount", method });
+      await setState(user.telegram_id, { awaiting: "amount", method }, user.state);
       return show(
         `➕ <b>${t(lang, "deposit")}</b> · ${t(lang, method)}\n\n${t(lang, "enter_amount")}`,
         [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "deposit" }]],
@@ -1042,6 +1066,7 @@ export async function handleUpdate(update: any) {
       return show(v.text, v.rows);
     }
     if (data === "refer") {
+      const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
       const v = await referView(user, botUsername, lang);
       return show(v.text, v.rows);
     }
@@ -1064,7 +1089,7 @@ export async function handleUpdate(update: any) {
     }
     if (data.startsWith("sup:")) {
       const topic = data.slice(4);
-      await setState(user.telegram_id, { awaiting: "support", topic });
+      await setState(user.telegram_id, { awaiting: "support", topic }, user.state);
       return show(
         `🎫 <b>${SUPPORT_TOPICS[topic]?.[lang] ?? t(lang, "support")}</b>\n\n${t(lang, "describe_issue")}`,
         [[{ text: `⬅️ ${t(lang, "back")}`, callback_data: "support" }]],
@@ -1113,7 +1138,7 @@ export async function handleUpdate(update: any) {
   const matches = (key: string) => plain === t(lang, key).toLowerCase();
 
   if (text.startsWith("/start")) {
-    await setState(user.telegram_id, {});
+    await setState(user.telegram_id, {}, user.state);
     return reply(
       chatId,
       await mainMenuText(user, lang),
@@ -1138,6 +1163,7 @@ export async function handleUpdate(update: any) {
     return reply(chatId, v.text, v.rows);
   }
   if (text.startsWith("/refer") || matches("refer")) {
+    const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
     const v = await referView(user, botUsername, lang);
     return reply(chatId, v.text, v.rows);
   }

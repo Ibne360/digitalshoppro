@@ -27,7 +27,7 @@ const NAV = [
 ] as const;
 
 const BOTTOM = NAV.filter((item) =>
-  ["/", "/orders", "/products", "/support"].includes(item.to),
+  ["/", "/products", "/support", "/broadcast", "/settings"].includes(item.to),
 );
 
 function Brand() {
@@ -133,7 +133,7 @@ export function AdminShell({
       </main>
 
       {/* Mobile bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-sidebar-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-sidebar-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {BOTTOM.map((item) => {
           const active = pathname === item.to;
           const Icon = item.icon;
@@ -141,12 +141,12 @@ export function AdminShell({
             <Link
               key={item.to}
               to={item.to}
-              className={`flex flex-col items-center gap-1 py-2.5 text-[11px] transition-colors ${
+              className={`min-w-0 flex flex-col items-center gap-1 px-0.5 py-2.5 text-[10px] transition-colors ${
                 active ? "text-sidebar-primary" : "text-sidebar-foreground/65"
               }`}
             >
               <Icon className="size-5" />
-              {item.label}
+              <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );
         })}

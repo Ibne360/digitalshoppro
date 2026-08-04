@@ -153,13 +153,14 @@ export async function joinGate(
   telegramId: number,
   lang: Lang,
   verifying = false,
+  persistedVerifiedUntil = 0,
 ): Promise<{ text: string; rows: InlineButton[][] } | null> {
   const targets = await requiredTargets();
   if (!targets.length) return null;
 
-  // Recently verified users skip the Telegram round-trip entirely (instant taps).
+  // The database marker survives serverless cold starts; the Map handles warm requests.
   const cached = verifiedUntil.get(telegramId);
-  if (!verifying && cached && cached > Date.now()) return null;
+  if (!verifying && Math.max(cached ?? 0, persistedVerifiedUntil) > Date.now()) return null;
 
   const states = await Promise.all(targets.map((target) => memberState(target.chat, telegramId)));
   const passed = states.every((s) => (verifying ? s !== "no" : s === "yes"));
