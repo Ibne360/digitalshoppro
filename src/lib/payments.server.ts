@@ -369,3 +369,49 @@ export async function verifyBinanceTxId(telegramId: number, rawId: string) {
   const balance = await creditWallet(telegramId, value, "binance_pay", reference);
   return { ok: true as const, amount: value, balance: balance ?? 0, payer: String(payer) };
 }
+
+/**
+ * Read-only Binance Pay connectivity check for the admin console.
+ * Confirms the API keys work and lists the most recent incoming Pay transfers
+ * so the owner can validate the auto-verify flow without spending anything.
+ */
+export async function binanceDiagnostics() {
+  const apiKey = process.env.BINANCE_API_KEY;
+  const apiSecret = process.env.BINANCE_API_SECRET;
+  if (!apiKey || !apiSecret) {
+    return { ok: false as const, message: "BINANCE_API_KEY / BINANCE_API_SECRET are not configured." };
+  }
+
+  const { createHmac } = await import("crypto");
+  const endTime = Date.now();
+  const startTime = endTime - 1000 * 60 * 60 * 24 * 30;
+  const query = `startTime=${startTime}&endTime=${endTime}&limit=20&timestamp=${endTime}&recvWindow=60000`;
+  const signature = createHmac("sha256", apiSecret).update(query).digest("hex");
+
+  const res = await fetch(
+    `https://api.binance.com/sapi/v1/pay/transactions?${query}&signature=${signature}`,
+    { headers: { "X-MBX-APIKEY": apiKey } },
+  );
+  const body = await res.text();
+  if (!res.ok) {
+    return { ok: false as const, message: `Binance API error [${res.status}]: ${body.slice(0, 300)}` };
+  }
+  let rows: any[] = [];
+  try {
+    const json = JSON.parse(body) as { data?: any[] };
+    rows = Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return { ok: false as const, message: "Unexpected Binance response." };
+  }
+  const incoming = rows.filter((r) => Number(r.amount) > 0);
+  return {
+    ok: true as const,
+    message: `Connected. ${rows.length} Pay transfer(s) in the last 30 days, ${incoming.length} incoming.`,
+    recent: incoming.slice(0, 5).map((r) => ({
+      transactionId: String(r.transactionId),
+      amount: Number(r.amount),
+      currency: String(r.currency),
+      payer: r.payerInfo?.name ?? r.payerInfo?.binanceId ?? "unknown",
+    })),
+  };
+}
