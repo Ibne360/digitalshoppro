@@ -16,6 +16,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ProductsRouteImport } from './routes/products'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as ChatsRouteImport } from './routes/chats'
+import { Route as ButtonsRouteImport } from './routes/buttons'
 import { Route as BroadcastRouteImport } from './routes/broadcast'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
@@ -57,6 +58,11 @@ const ChatsRoute = ChatsRouteImport.update({
   path: '/chats',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ButtonsRoute = ButtonsRouteImport.update({
+  id: '/buttons',
+  path: '/buttons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BroadcastRoute = BroadcastRouteImport.update({
   id: '/broadcast',
   path: '/broadcast',
@@ -88,6 +94,7 @@ const ApiPublicBinanceWebhookRoute = ApiPublicBinanceWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/broadcast': typeof BroadcastRoute
+  '/buttons': typeof ButtonsRoute
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/broadcast': typeof BroadcastRoute
+  '/buttons': typeof ButtonsRoute
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/broadcast': typeof BroadcastRoute
+  '/buttons': typeof ButtonsRoute
   '/chats': typeof ChatsRoute
   '/orders': typeof OrdersRoute
   '/products': typeof ProductsRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/broadcast'
+    | '/buttons'
     | '/chats'
     | '/orders'
     | '/products'
@@ -147,6 +157,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/broadcast'
+    | '/buttons'
     | '/chats'
     | '/orders'
     | '/products'
@@ -161,6 +172,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/broadcast'
+    | '/buttons'
     | '/chats'
     | '/orders'
     | '/products'
@@ -176,6 +188,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BroadcastRoute: typeof BroadcastRoute
+  ButtonsRoute: typeof ButtonsRoute
   ChatsRoute: typeof ChatsRoute
   OrdersRoute: typeof OrdersRoute
   ProductsRoute: typeof ProductsRoute
@@ -239,6 +252,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/buttons': {
+      id: '/buttons'
+      path: '/buttons'
+      fullPath: '/buttons'
+      preLoaderRoute: typeof ButtonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/broadcast': {
       id: '/broadcast'
       path: '/broadcast'
@@ -280,6 +300,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BroadcastRoute: BroadcastRoute,
+  ButtonsRoute: ButtonsRoute,
   ChatsRoute: ChatsRoute,
   OrdersRoute: OrdersRoute,
   ProductsRoute: ProductsRoute,
@@ -294,13 +315,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

@@ -92,6 +92,10 @@ const en: Dict = {
   choose_language: "Choose your language:",
   language_set: "Language updated.",
   commission_received: "You earned <b>{amount} USDT</b> referral commission!",
+  contact_after_order: "Message us to receive your delivery:",
+  contact_telegram_btn: "💬 Message on Telegram",
+  contact_whatsapp_btn: "🟩 Message on WhatsApp",
+
   help:
     "Commands:\n/start — main menu\n/products — browse store\n/wallet — wallet & top-up\n/orders — purchase history\n/refer — refer & earn\n/support — get help\n/language — change language",
 };
@@ -369,11 +373,20 @@ export function normalizeLang(code?: string | null): Lang {
   return (c in DICTS ? c : DEFAULT_LANG) as Lang;
 }
 
+/** Admin-defined label overrides: "key" (all languages) or "lang:key". */
+let OVERRIDES: Record<string, string> = {};
+
+export function setLabelOverrides(map: Record<string, string>) {
+  OVERRIDES = map ?? {};
+}
+
 export function t(lang: Lang, key: string, vars?: Record<string, string | number>) {
-  const raw = DICTS[lang]?.[key] ?? en[key] ?? key;
+  const raw =
+    OVERRIDES[`${lang}:${key}`] ?? OVERRIDES[key] ?? DICTS[lang]?.[key] ?? en[key] ?? key;
   if (!vars) return raw;
   return Object.entries(vars).reduce(
     (acc, [k, v]) => acc.replaceAll(`{${k}}`, String(v)),
     raw,
   );
 }
+

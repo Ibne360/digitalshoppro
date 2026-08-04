@@ -12,6 +12,8 @@ import {
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
 import { joinCopy, joinGate } from "./join-gate.server";
 import { notifyAdminNewOrder } from "./notify.server";
+import { applyButtonLabels } from "./labels.server";
+
 
 import {
   createCryptoIntent,
@@ -339,13 +341,42 @@ async function payReferralCommission(buyer: BotUser, total: number) {
   ).catch(() => undefined);
 }
 
-async function purchase(user: BotUser, productId: string, quantity: number, lang: Lang) {
+type PurchaseResult = { text: string; rows?: InlineButton[][] };
+
+/** Contact buttons shown after a completed purchase (manual delivery). */
+async function contactRows(lang: Lang, orderNo?: number | string): Promise<InlineButton[][]> {
+  const rows: InlineButton[][] = [];
+  const tg = (await setting("contact_telegram_username", "")).trim().replace(/^@/, "");
+  const waEnabled = (await setting("contact_whatsapp_enabled", "off")).trim().toLowerCase() === "on";
+  const wa = (await setting("contact_whatsapp_number", "")).replace(/[^\d]/g, "");
+  const note = orderNo ? `Hi, my order #${orderNo} is paid. Please deliver.` : "Hi, I need my order.";
+
+  if (tg) {
+    rows.push([
+      { text: t(lang, "contact_telegram_btn"), url: `https://t.me/${tg}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  if (waEnabled && wa) {
+    rows.push([
+      { text: t(lang, "contact_whatsapp_btn"), url: `https://wa.me/${wa}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  return rows;
+}
+
+async function purchase(
+  user: BotUser,
+  productId: string,
+  quantity: number,
+  lang: Lang,
+): Promise<PurchaseResult> {
   const { data: p } = await supabaseAdmin
     .from("products")
     .select("*")
     .eq("id", productId)
     .maybeSingle();
-  if (!p) return t(lang, "product_not_found");
+  if (!p) return { text: t(lang, "product_not_found") };
+
 
   const unit = Number(p.price);
   const total = unit * quantity;
@@ -376,25 +407,34 @@ async function purchase(user: BotUser, productId: string, quantity: number, lang
     .single();
 
   if (Number(user.balance) < total) {
-    return [
-      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
-      `${p.emoji} ${p.name} × ${quantity}`,
-      `${t(lang, "total")}: <b>${money(total)}</b>`,
-      ``,
-      `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
-      t(lang, "topup_hint"),
-    ].join("\n");
+    return {
+      text: [
+        `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
+        `${p.emoji} ${p.name} × ${quantity}`,
+        `${t(lang, "total")}: <b>${money(total)}</b>`,
+        ``,
+        `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
+        t(lang, "topup_hint"),
+      ].join("\n"),
+    };
   }
+
 
   if (available < quantity) {
     await supabaseAdmin.from("orders").update({ status: "preorder" }).eq("id", order!.id);
-    return [
-      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
-      `${p.emoji} ${p.name} × ${quantity}`,
-      `${t(lang, "total")}: <b>${money(total)}</b>`,
-      ``,
-      `⏳ ${t(lang, "out_of_stock_notice")}`,
-    ].join("\n");
+    return {
+      text: [
+        `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
+        `${p.emoji} ${p.name} × ${quantity}`,
+        `${t(lang, "total")}: <b>${money(total)}</b>`,
+        ``,
+        `⏳ ${t(lang, "out_of_stock_notice")}`,
+        ``,
+        `📩 ${t(lang, "contact_after_order")}`,
+      ].join("\n"),
+      rows: await contactRows(lang, order?.order_no as number),
+    };
+
   }
 
   const usedCodes = (codes ?? []).slice(0, quantity);
@@ -456,19 +496,26 @@ async function purchase(user: BotUser, productId: string, quantity: number, lang
   });
 
 
-  return [
-    `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
-    `${p.emoji} ${p.name} × ${quantity}`,
-    `${t(lang, "paid")}: <b>${money(total)}</b>`,
-    ``,
-    codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
-    ...codeValues.map((c) => `<code>${c}</code>`),
-    fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
-    ``,
-    `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const rows = await contactRows(lang, order?.order_no as number);
+
+  return {
+    text: [
+      `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
+      `${p.emoji} ${p.name} × ${quantity}`,
+      `${t(lang, "paid")}: <b>${money(total)}</b>`,
+      ``,
+      codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
+      ...codeValues.map((c) => `<code>${c}</code>`),
+      fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
+      rows.length ? `\n📩 ${t(lang, "contact_after_order")}` : "",
+      ``,
+      `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    rows,
+  };
+
 }
 
 // ---------- wallet / deposits ----------
@@ -659,10 +706,12 @@ function languageView(lang: Lang) {
 // ---------- update handler ----------
 
 export async function handleUpdate(update: any) {
+  await applyButtonLabels().catch(() => undefined);
   const callback = update.callback_query;
   const message = update.message ?? update.edited_message;
   const from = callback?.from ?? message?.from;
   if (!from) return;
+
 
   const chatId: number = callback?.message?.chat?.id ?? message?.chat?.id;
   const startPayload =
@@ -735,10 +784,12 @@ export async function handleUpdate(update: any) {
     if (data.startsWith("buy:")) {
       const [, productId, qty] = data.split(":");
       const result = await purchase(user, productId, Math.max(1, parseInt(qty, 10) || 1), lang);
-      return show(result, [
+      return show(result.text, [
+        ...(result.rows ?? []),
         [{ text: `🛒 ${t(lang, "products")}`, callback_data: "products" }],
         [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
       ]);
+
     }
     if (data === "wallet") {
       await reconcileBep20().catch(() => undefined);
