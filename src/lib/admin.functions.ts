@@ -140,3 +140,20 @@ export const approveTopup = createServerFn({ method: "POST" })
     const { approveTransaction } = await import("./admin.server");
     return approveTransaction(data.id);
   });
+
+export const fetchButtonLabels = createServerFn({ method: "GET" }).handler(async () => {
+  const { getButtonLabels } = await import("./admin.server");
+  return getButtonLabels();
+});
+
+export const storeButtonLabels = createServerFn({ method: "POST" })
+  .inputValidator((data: { values: Record<string, string> }) => data)
+  .handler(async ({ data }) => {
+    const { saveButtonLabels } = await import("./admin.server");
+    return saveButtonLabels(data.values);
+  });
+
+export const runBinanceTest = createServerFn({ method: "POST" }).handler(async () => {
+  const { testBinance } = await import("./admin.server");
+  return testBinance();
+});

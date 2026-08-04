@@ -280,6 +280,9 @@ const SETTING_KEYS = [
   "required_channel_url",
   "required_group",
   "required_group_url",
+  "contact_telegram_username",
+  "contact_whatsapp_enabled",
+  "contact_whatsapp_number",
 ];
 
 
@@ -344,4 +347,19 @@ export async function approveTransaction(id: string) {
     ).catch(() => undefined);
   }
   return { ok: true };
+}
+
+export async function getButtonLabels() {
+  const { BUTTON_KEYS, readButtonLabels } = await import("./labels.server");
+  return { keys: BUTTON_KEYS, values: await readButtonLabels() };
+}
+
+export async function saveButtonLabels(values: Record<string, string>) {
+  const { writeButtonLabels } = await import("./labels.server");
+  return writeButtonLabels(values);
+}
+
+export async function testBinance() {
+  const { binanceDiagnostics } = await import("./payments.server");
+  return binanceDiagnostics();
 }

@@ -9,6 +9,7 @@ import {
   Megaphone,
   LifeBuoy,
   Settings,
+  MousePointerClick,
 } from "lucide-react";
 
 const NAV = [
@@ -19,6 +20,7 @@ const NAV = [
   { to: "/chats", label: "Chats", icon: MessagesSquare },
   { to: "/broadcast", label: "Broadcast", icon: Megaphone },
   { to: "/support", label: "Support", icon: LifeBuoy },
+  { to: "/buttons", label: "Buttons", icon: MousePointerClick },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
