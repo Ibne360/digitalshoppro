@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { lockSite } from "@/lib/gate.functions";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 function LockButton() {
   const router = useRouter();
@@ -30,7 +31,7 @@ function LockButton() {
         await router.invalidate();
         await router.navigate({ to: "/unlock" });
       }}
-      className="ml-auto grid size-10 shrink-0 place-items-center rounded-lg border border-sidebar-border text-sidebar-foreground/80 hover:text-sidebar-foreground"
+      className="grid size-10 shrink-0 place-items-center rounded-lg border border-sidebar-border text-sidebar-foreground/80 hover:text-sidebar-foreground"
     >
       <LogOut className="size-4" />
     </button>
@@ -132,14 +133,20 @@ export function AdminShell({
           </SheetContent>
         </Sheet>
         <Brand />
-        <LockButton />
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          <LockButton />
+        </div>
       </header>
 
       {/* Desktop sidebar */}
       <aside className="hidden border-sidebar-border bg-sidebar lg:block lg:min-h-screen lg:w-60 lg:shrink-0 lg:border-r">
         <div className="flex items-center gap-2 px-5 py-5">
           <Brand />
-          <LockButton />
+          <div className="ml-auto flex items-center gap-1">
+            <ThemeToggle />
+            <LockButton />
+          </div>
         </div>
         <NavList />
       </aside>
