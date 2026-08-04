@@ -253,7 +253,7 @@ export async function setProductFlags(
   id: string,
   patch: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean },
 ) {
-  const payload: Record<string, unknown> = {};
+  const payload: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean } = {};
   if (typeof patch.force_out_of_stock === "boolean")
     payload.force_out_of_stock = patch.force_out_of_stock;
   if (patch.delivery_type) payload.delivery_type = patch.delivery_type === "manual" ? "manual" : "auto";
