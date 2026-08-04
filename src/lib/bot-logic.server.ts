@@ -496,19 +496,26 @@ async function purchase(
   });
 
 
-  return [
-    `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
-    `${p.emoji} ${p.name} × ${quantity}`,
-    `${t(lang, "paid")}: <b>${money(total)}</b>`,
-    ``,
-    codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
-    ...codeValues.map((c) => `<code>${c}</code>`),
-    fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
-    ``,
-    `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const rows = await contactRows(lang, order?.order_no as number);
+
+  return {
+    text: [
+      `✅ <b>${t(lang, "order_completed")}</b> #${order?.order_no}`,
+      `${p.emoji} ${p.name} × ${quantity}`,
+      `${t(lang, "paid")}: <b>${money(total)}</b>`,
+      ``,
+      codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
+      ...codeValues.map((c) => `<code>${c}</code>`),
+      fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
+      rows.length ? `\n📩 ${t(lang, "contact_after_order")}` : "",
+      ``,
+      `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    rows,
+  };
+
 }
 
 // ---------- wallet / deposits ----------
