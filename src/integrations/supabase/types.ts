@@ -300,6 +300,8 @@ export type Database = {
           name: string
           points_price: number | null
           price: number
+          shared_content: string | null
+          shared_delivery: boolean
           sold_count: number
           sort_order: number
           stock_quantity: number
@@ -320,6 +322,8 @@ export type Database = {
           name: string
           points_price?: number | null
           price?: number
+          shared_content?: string | null
+          shared_delivery?: boolean
           sold_count?: number
           sort_order?: number
           stock_quantity?: number
@@ -340,6 +344,8 @@ export type Database = {
           name?: string
           points_price?: number | null
           price?: number
+          shared_content?: string | null
+          shared_delivery?: boolean
           sold_count?: number
           sort_order?: number
           stock_quantity?: number
