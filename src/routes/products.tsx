@@ -56,7 +56,7 @@ type Form = {
 
 const EMPTY: Form = {
   name: "",
-  emoji: "📦",
+  emoji: "",
   description: "",
   category: "General",
   price: 0,
