@@ -191,6 +191,8 @@ function ProductsPage() {
                           setForm({
                             id: p.id,
                             force_out_of_stock: Boolean(p.force_out_of_stock),
+                            shared_delivery: Boolean(p.shared_delivery),
+                            shared_content: p.shared_content ?? "",
                             name: p.name,
                             emoji: p.emoji,
                             description: p.description ?? "",
