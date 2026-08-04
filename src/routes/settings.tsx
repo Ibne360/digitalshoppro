@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { getBotSettings, saveBotSettings } from "@/lib/admin.functions";
+import { getBotSettings, saveBotSettings, runBinanceTest } from "@/lib/admin.functions";
 import { AdminShell } from "@/components/admin-shell";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -49,6 +49,8 @@ const FIELDS: { key: string; label: string; hint?: string }[] = [
 
 function SettingsPage() {
   const fetchSettings = useServerFn(getBotSettings);
+  const binanceTest = useServerFn(runBinanceTest);
+  const [testResult, setTestResult] = useState<string>("");
   const save = useServerFn(saveBotSettings);
   const qc = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -66,6 +68,21 @@ function SettingsPage() {
       qc.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const testMutation = useMutation({
+    mutationFn: () => binanceTest(),
+    onSuccess: (r: any) => {
+      const recent = (r.recent ?? [])
+        .map((t: any) => `• ${t.transactionId} — ${t.amount} ${t.currency} (${t.payer})`)
+        .join("\n");
+      setTestResult([r.message, recent].filter(Boolean).join("\n"));
+      r.ok ? toast.success("Binance auto-verify is working") : toast.error("Binance check failed");
+    },
+    onError: (e: Error) => {
+      setTestResult(e.message);
+      toast.error(e.message);
+    },
   });
 
   return (
@@ -130,6 +147,58 @@ function SettingsPage() {
           </Button>
         </Card>
 
+        <Card className="panel space-y-4 p-5">
+          <h2 className="text-base font-semibold">Delivery contact (after purchase)</h2>
+          <p className="text-xs text-muted-foreground">
+            Shown as buttons right after a paid order so the buyer can message you for manual
+            delivery. WhatsApp only appears when the toggle below is <code>on</code>.
+          </p>
+          {[
+            {
+              key: "contact_telegram_username",
+              label: "Your Telegram username",
+              hint: "Without @ — e.g. DigitalShopAdmin",
+            },
+            { key: "contact_whatsapp_enabled", label: "WhatsApp button", hint: "on / off" },
+            {
+              key: "contact_whatsapp_number",
+              label: "WhatsApp number",
+              hint: "With country code, digits only — e.g. 8801XXXXXXXXX",
+            },
+          ].map((f) => (
+            <div key={f.key} className="space-y-1">
+              <Label className="text-xs text-muted-foreground">{f.label}</Label>
+              <Input
+                value={values[f.key] ?? ""}
+                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">{f.hint}</p>
+            </div>
+          ))}
+          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+            Save settings
+          </Button>
+        </Card>
+
+        <Card className="panel space-y-3 p-5">
+          <h2 className="text-base font-semibold">Binance auto-verify test</h2>
+          <p className="text-xs text-muted-foreground">
+            Checks the read-only Binance API keys and lists recent incoming Binance Pay transfers.
+            Buyers get instant credit when they send their Pay transaction ID to the bot.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => testMutation.mutate()}
+            disabled={testMutation.isPending}
+          >
+            {testMutation.isPending ? "Testing…" : "Run test"}
+          </Button>
+          {testResult ? (
+            <pre className="overflow-x-auto rounded-lg border border-border p-3 text-xs whitespace-pre-wrap">
+              {testResult}
+            </pre>
+          ) : null}
+        </Card>
       </div>
     </AdminShell>
   );
