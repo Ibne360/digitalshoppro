@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -10,7 +10,9 @@ import {
   LifeBuoy,
   Settings,
   MousePointerClick,
+  Menu,
 } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -24,6 +26,51 @@ const NAV = [
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
+const BOTTOM = NAV.filter((item) =>
+  ["/", "/orders", "/products", "/support"].includes(item.to),
+);
+
+function Brand() {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">
+        TS
+      </span>
+      <div className="min-w-0 leading-tight">
+        <p className="truncate font-display text-sm font-semibold">Store Console</p>
+        <p className="truncate text-xs text-muted-foreground">@Digital_ShopPro_bot</p>
+      </div>
+    </div>
+  );
+}
+
+function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <nav className="flex flex-col gap-1 px-3 pb-4">
+      {NAV.map((item) => {
+        const active = pathname === item.to;
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            onClick={onNavigate}
+            className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm whitespace-nowrap transition-colors lg:py-2 ${
+              active
+                ? "bg-sidebar-accent text-sidebar-primary"
+                : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+            }`}
+          >
+            <Icon className="size-4 shrink-0" />
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function AdminShell({
   title,
   description,
@@ -36,53 +83,74 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="border-b border-sidebar-border bg-sidebar lg:min-h-screen lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0">
-        <div className="flex items-center gap-2 px-5 py-5">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">
-            TS
-          </span>
-          <div className="leading-tight">
-            <p className="font-display text-sm font-semibold">Store Console</p>
-            <p className="text-xs text-muted-foreground">@Digital_ShopPro_bot</p>
-          </div>
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-sidebar-border bg-sidebar/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-sidebar/80 lg:hidden">
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger
+            aria-label="Open menu"
+            className="grid size-10 shrink-0 place-items-center rounded-lg border border-sidebar-border text-sidebar-foreground"
+          >
+            <Menu className="size-5" />
+          </SheetTrigger>
+          <SheetContent side="left" className="w-[17rem] bg-sidebar p-0">
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <div className="px-5 py-5">
+              <Brand />
+            </div>
+            <NavList onNavigate={() => setOpen(false)} />
+          </SheetContent>
+        </Sheet>
+        <Brand />
+      </header>
+
+      {/* Desktop sidebar */}
+      <aside className="hidden border-sidebar-border bg-sidebar lg:block lg:min-h-screen lg:w-60 lg:shrink-0 lg:border-r">
+        <div className="px-5 py-5">
+          <Brand />
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible">
-          {NAV.map((item) => {
-            const active = pathname === item.to;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-colors ${
-                  active
-                    ? "bg-sidebar-accent text-sidebar-primary"
-                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                }`}
-              >
-                <Icon className="size-4" />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <NavList />
       </aside>
 
-      <main className="flex-1 px-5 py-6 lg:px-8 lg:py-8">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold lg:text-3xl">{title}</h1>
+      <main className="flex-1 px-4 pt-5 pb-24 lg:px-8 lg:py-8 lg:pb-8">
+        <header className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 lg:mb-6 lg:flex lg:flex-wrap lg:justify-between">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold sm:text-2xl lg:text-3xl">{title}</h1>
             {description ? (
               <p className="mt-1 text-sm text-muted-foreground">{description}</p>
             ) : null}
           </div>
-          {actions}
+          {actions ? <div className="shrink-0">{actions}</div> : null}
         </header>
         {children}
       </main>
+
+      {/* Mobile bottom bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-sidebar-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {BOTTOM.map((item) => {
+          const active = pathname === item.to;
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`flex flex-col items-center gap-1 py-2.5 text-[11px] transition-colors ${
+                active ? "text-sidebar-primary" : "text-sidebar-foreground/65"
+              }`}
+            >
+              <Icon className="size-5" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

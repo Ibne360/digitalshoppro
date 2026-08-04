@@ -10,7 +10,7 @@ import {
   type InlineButton,
 } from "./telegram.server";
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
-import { joinCopy, joinGate } from "./join-gate.server";
+import { joinCopy, joinGate, clearJoinGateCache } from "./join-gate.server";
 import { notifyAdminNewOrder } from "./notify.server";
 import { applyButtonLabels } from "./labels.server";
 
@@ -46,29 +46,60 @@ function randomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
+/** Short-lived settings cache so a button tap does not re-query the DB every time. */
+const settingCache = new Map<string, { at: number; value: string }>();
+const SETTING_TTL = 30_000;
+
 async function setting(key: string, fallback = "") {
+  const hit = settingCache.get(key);
+  if (hit && Date.now() - hit.at < SETTING_TTL) return hit.value || fallback;
   const { data } = await supabaseAdmin
     .from("bot_settings")
     .select("value")
     .eq("key", key)
     .maybeSingle();
-  return (data?.value as string | null) ?? fallback;
+  const value = (data?.value as string | null) ?? "";
+  settingCache.set(key, { at: Date.now(), value });
+  return value || fallback;
 }
 
-async function logMessage(
+/** Called by the admin panel after saving settings so changes apply instantly. */
+export function clearBotCaches() {
+  settingCache.clear();
+  clearJoinGateCache();
+}
+
+/** Runs background work without blocking the reply to the user. */
+function background(promise: Promise<unknown>) {
+  void promise.catch(() => undefined);
+}
+
+/** Waits at most `ms` for slow external work, then continues (work keeps running). */
+async function raceTimeout(promise: Promise<unknown>, ms: number) {
+  background(promise);
+  await Promise.race([
+    promise.catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, ms)),
+  ]);
+}
+
+function logMessage(
   telegramId: number,
   direction: "in" | "out",
   text: string | null,
   updateId?: number,
   raw?: unknown,
 ) {
-  await supabaseAdmin.from("messages").insert({
-    telegram_id: telegramId,
-    direction,
-    text,
-    update_id: updateId ?? null,
-    raw: (raw as never) ?? null,
-  });
+  // Fire-and-forget: message logging must never delay the bot's response.
+  background(
+    supabaseAdmin.from("messages").insert({
+      telegram_id: telegramId,
+      direction,
+      text,
+      update_id: updateId ?? null,
+      raw: (raw as never) ?? null,
+    }) as unknown as Promise<unknown>,
+  );
 }
 
 async function reply(
@@ -78,7 +109,7 @@ async function reply(
   replyMarkup?: Record<string, unknown>,
 ) {
   await sendMessage(chatId, text, rows, replyMarkup);
-  await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
+  logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
 }
 
 async function getOrCreateUser(from: any, referralCode?: string): Promise<BotUser> {
@@ -899,12 +930,13 @@ function languageView(lang: Lang) {
 // ---------- update handler ----------
 
 export async function handleUpdate(update: any) {
-  await applyButtonLabels().catch(() => undefined);
   const callback = update.callback_query;
   const message = update.message ?? update.edited_message;
   const from = callback?.from ?? message?.from;
   if (!from) return;
 
+  // Ack the tap immediately so Telegram stops the spinner on the button.
+  if (callback) background(answerCallback(callback.id));
 
   const chatId: number = callback?.message?.chat?.id ?? message?.chat?.id;
   const startPayload =
@@ -912,12 +944,16 @@ export async function handleUpdate(update: any) {
       ? message.text.slice(7).trim()
       : undefined;
 
-  const user = await getOrCreateUser(from, startPayload);
+  // Labels + user load in parallel instead of one after the other.
+  const [, user] = await Promise.all([
+    applyButtonLabels().catch(() => undefined),
+    getOrCreateUser(from, startPayload),
+  ]);
   if (user.is_banned) return;
   const lang = normalizeLang(user.language);
 
   if (message) {
-    await logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
+    logMessage(chatId, "in", message.text ?? "[non-text]", update.update_id, update);
   }
 
   const botUsername = (await setting("bot_username", "")) || "Digital_ShopPro_bot";
@@ -926,7 +962,6 @@ export async function handleUpdate(update: any) {
   const isVerifyTap = callback?.data === "joinverify";
   const gate = await joinGate(user.telegram_id, lang, isVerifyTap);
   if (gate && !isVerifyTap) {
-    if (callback) await answerCallback(callback.id).catch(() => undefined);
     return reply(chatId, gate.text, gate.rows);
   }
   if (isVerifyTap) {
@@ -935,7 +970,7 @@ export async function handleUpdate(update: any) {
       await answerCallback(callback.id, `❌ ${copy.fail}`, true).catch(() => undefined);
       return;
     }
-    await answerCallback(callback.id, `✅ ${copy.ok}`, false).catch(() => undefined);
+    background(answerCallback(callback.id, `✅ ${copy.ok}`, false));
     await editMessage(chatId, callback.message?.message_id, `✅ <b>${copy.ok}</b>`, []).catch(
       () => undefined,
     );
@@ -951,15 +986,14 @@ export async function handleUpdate(update: any) {
   if (callback) {
     const data: string = callback.data ?? "";
     const messageId: number = callback.message?.message_id;
-    await answerCallback(callback.id).catch(() => undefined);
-
 
     const show = async (text: string, rows?: InlineButton[][]) => {
       await editMessage(chatId, messageId, text, rows).catch(() =>
         sendMessage(chatId, text, rows),
       );
-      await logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
+      logMessage(chatId, "out", text.replace(/<[^>]+>/g, ""));
     };
+
 
     if (data === "menu") return show(await mainMenuText(user, lang), mainMenuRows(lang));
     if (data === "products") {
@@ -985,7 +1019,8 @@ export async function handleUpdate(update: any) {
 
     }
     if (data === "wallet") {
-      await reconcileBep20().catch(() => undefined);
+      // Give reconciliation a short window, then show the wallet regardless.
+      await raceTimeout(reconcileBep20(), 1200);
       const fresh = await getOrCreateUser(from);
       const v = await walletView(fresh, lang);
       return show(v.text, v.rows);
@@ -1093,7 +1128,7 @@ export async function handleUpdate(update: any) {
     return reply(chatId, v.text, v.rows);
   }
   if (text.startsWith("/wallet") || text.startsWith("/balance") || matches("wallet")) {
-    await reconcileBep20().catch(() => undefined);
+    await raceTimeout(reconcileBep20(), 1200);
     const fresh = await getOrCreateUser(from);
     const v = await walletView(fresh, lang);
     return reply(chatId, v.text, v.rows);

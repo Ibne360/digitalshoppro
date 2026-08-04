@@ -367,6 +367,8 @@ export async function saveSettings(values: Record<string, string>) {
   if (!rows.length) return { ok: true };
   const { error } = await supabaseAdmin.from("bot_settings").upsert(rows, { onConflict: "key" });
   if (error) throw error;
+  // Drop the bot's short-lived caches so new settings apply immediately.
+  await import("./bot-logic.server").then((m) => m.clearBotCaches()).catch(() => undefined);
   return { ok: true };
 }
 

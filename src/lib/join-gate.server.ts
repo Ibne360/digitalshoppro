@@ -81,7 +81,19 @@ function linkFor(chat: string, url: string) {
   return /^-?\d+$/.test(handle) ? "" : `https://t.me/${handle}`;
 }
 
+/** Settings cache (30s) — force-join config rarely changes. */
+let targetsCache: { at: number; targets: JoinTarget[] } | null = null;
+/** Users already verified recently; skips a Telegram round-trip on every tap. */
+const verifiedUntil = new Map<number, number>();
+const VERIFIED_TTL = 30 * 60_000;
+
+export function clearJoinGateCache() {
+  targetsCache = null;
+  verifiedUntil.clear();
+}
+
 async function requiredTargets(): Promise<JoinTarget[]> {
+  if (targetsCache && Date.now() - targetsCache.at < 30_000) return targetsCache.targets;
   const { data } = await supabaseAdmin
     .from("bot_settings")
     .select("key,value")
@@ -96,7 +108,12 @@ async function requiredTargets(): Promise<JoinTarget[]> {
   const map: Record<string, string> = {};
   for (const row of data ?? []) map[row.key as string] = ((row.value as string) ?? "").trim();
 
-  if (map.force_join_enabled === "off") return [];
+  const cache = (targets: JoinTarget[]) => {
+    targetsCache = { at: Date.now(), targets };
+    return targets;
+  };
+
+  if (map.force_join_enabled === "off") return cache([]);
 
   const targets: JoinTarget[] = [];
   if (map.required_channel) {
@@ -107,7 +124,7 @@ async function requiredTargets(): Promise<JoinTarget[]> {
     const url = linkFor(map.required_group, map.required_group_url);
     if (url) targets.push({ key: "group", chat: map.required_group, url, label: "group" });
   }
-  return targets;
+  return cache(targets);
 }
 
 type MemberState = "yes" | "no" | "unknown";
@@ -140,9 +157,17 @@ export async function joinGate(
   const targets = await requiredTargets();
   if (!targets.length) return null;
 
+  // Recently verified users skip the Telegram round-trip entirely (instant taps).
+  const cached = verifiedUntil.get(telegramId);
+  if (!verifying && cached && cached > Date.now()) return null;
+
   const states = await Promise.all(targets.map((target) => memberState(target.chat, telegramId)));
   const passed = states.every((s) => (verifying ? s !== "no" : s === "yes"));
-  if (passed) return null;
+  if (passed) {
+    verifiedUntil.set(telegramId, Date.now() + VERIFIED_TTL);
+    return null;
+  }
+  verifiedUntil.delete(telegramId);
 
   const copy = TEXTS[lang] ?? TEXTS.en;
   const rows: InlineButton[][] = targets.map((target) => [
