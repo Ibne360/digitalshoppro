@@ -81,7 +81,19 @@ function linkFor(chat: string, url: string) {
   return /^-?\d+$/.test(handle) ? "" : `https://t.me/${handle}`;
 }
 
+/** Settings cache (30s) — force-join config rarely changes. */
+let targetsCache: { at: number; targets: JoinTarget[] } | null = null;
+/** Users already verified recently; skips a Telegram round-trip on every tap. */
+const verifiedUntil = new Map<number, number>();
+const VERIFIED_TTL = 30 * 60_000;
+
+export function clearJoinGateCache() {
+  targetsCache = null;
+  verifiedUntil.clear();
+}
+
 async function requiredTargets(): Promise<JoinTarget[]> {
+  if (targetsCache && Date.now() - targetsCache.at < 30_000) return targetsCache.targets;
   const { data } = await supabaseAdmin
     .from("bot_settings")
     .select("key,value")
