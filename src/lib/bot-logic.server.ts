@@ -7,6 +7,8 @@ import {
   editMessage,
   replyKeyboard,
   sendMessage,
+  sendPhoto,
+  deleteMessage,
   type InlineButton,
 } from "./telegram.server";
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
