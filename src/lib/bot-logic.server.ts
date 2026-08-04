@@ -401,9 +401,9 @@ async function lastDepositMethod(telegramId: number): Promise<string> {
     .limit(1);
   const map: Record<string, string> = {
     binance: "Binance Pay",
+    binance_pay: "Binance Pay",
     usdt: "USDT (BEP20)",
-    bkash: "bKash",
-    nagad: "Nagad",
+    usdt_bep20: "USDT (BEP20)",
     admin: "Added by admin",
   };
   const m = String(data?.[0]?.method ?? "").toLowerCase();
