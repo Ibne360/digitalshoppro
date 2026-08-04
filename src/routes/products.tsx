@@ -270,6 +270,8 @@ function ProductsPage() {
                   {p.shared_delivery ? (
                     <SharedContent
                       initial={p.shared_content ?? ""}
+                      name={`${p.emoji ?? ""} ${p.name}`.trim()}
+                      price={Number(p.price)}
                       saving={flagsMutation.isPending}
                       onSave={(content) =>
                         flagsMutation.mutate({ id: p.id, shared_content: content })
