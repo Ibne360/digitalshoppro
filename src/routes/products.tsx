@@ -120,11 +120,15 @@ function ProductsPage() {
   const saveMutation = useMutation({
     mutationFn: () => save({ data: form }),
     onSuccess: (res: any) => {
-      toast.success(
-        res?.announced?.sent
-          ? `Product saved · notified ${res.announced.sent} users`
-          : "Product saved",
-      );
+      if (res?.duplicate) {
+        toast.info("This product is already saved — nothing was added again.");
+      } else {
+        toast.success(
+          res?.announced?.sent
+            ? `Product saved · notified ${res.announced.sent} users`
+            : "Product saved",
+        );
+      }
       setForm(EMPTY);
       qc.invalidateQueries({ queryKey: ["products"] });
     },
