@@ -51,6 +51,8 @@ type Form = {
   warranty: string;
   delivery_type: string;
   force_out_of_stock: boolean;
+  shared_delivery: boolean;
+  shared_content: string;
   sort_order: number;
 };
 
@@ -66,6 +68,8 @@ const EMPTY: Form = {
   warranty: "",
   delivery_type: "auto",
   force_out_of_stock: false,
+  shared_delivery: false,
+  shared_content: "",
   sort_order: 0,
 };
 
