@@ -499,7 +499,7 @@ function BotPreview({
 }) {
   const body = content.trim();
   return (
-    <div className="rounded-xl border border-border bg-[#0f1720] p-3">
+    <div className="dark rounded-xl border border-border bg-[#0f1720] p-3 text-foreground">
       <p className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">
         Live preview — what the user receives
       </p>
