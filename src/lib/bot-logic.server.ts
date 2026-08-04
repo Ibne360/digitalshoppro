@@ -163,11 +163,11 @@ function mainMenuRows(lang: Lang): InlineButton[][] {
       { text: `📊 ${t(lang, "orders")}`, callback_data: "orders" },
     ],
     [
-      { text: `🟢 ${t(lang, "refer")}`, callback_data: "refer" },
+      { text: `🤝 ${t(lang, "refer")}`, callback_data: "refer" },
       { text: `🆘 ${t(lang, "support")}`, callback_data: "support" },
     ],
     [
-      { text: `🔵 ${t(lang, "profile")}`, callback_data: "profile" },
+      { text: `👤 ${t(lang, "profile")}`, callback_data: "profile" },
       { text: `🌐 ${t(lang, "language")}`, callback_data: "lang" },
     ],
   ];
@@ -203,6 +203,7 @@ async function stockOf(product: any) {
     .select("id", { count: "exact", head: true })
     .eq("product_id", product.id)
     .eq("is_sold", false);
+  if (product.force_out_of_stock) return 0;
   return (count ?? 0) + Number(product.stock_quantity ?? 0);
 }
 
@@ -347,7 +348,7 @@ type PurchaseResult = { text: string; rows?: InlineButton[][] };
 async function contactRows(lang: Lang, orderNo?: number | string): Promise<InlineButton[][]> {
   const rows: InlineButton[][] = [];
   const tg = (await setting("contact_telegram_username", "")).trim().replace(/^@/, "");
-  const waEnabled = (await setting("contact_whatsapp_enabled", "off")).trim().toLowerCase() === "on";
+  const waEnabled = (await setting("contact_whatsapp_enabled", "on")).trim().toLowerCase() !== "off";
   const wa = (await setting("contact_whatsapp_number", "")).replace(/[^\d]/g, "");
   const note = orderNo ? `Hi, my order #${orderNo} is paid. Please deliver.` : "Hi, I need my order.";
 
@@ -389,7 +390,8 @@ async function purchase(
     .limit(quantity);
 
   const manualStock = Number(p.stock_quantity ?? 0);
-  const available = (codes?.length ?? 0) + manualStock;
+  const manualDelivery = String(p.delivery_type ?? "auto") === "manual";
+  const available = p.force_out_of_stock ? 0 : (codes?.length ?? 0) + manualStock;
 
   const { data: order } = await supabaseAdmin
     .from("orders")
@@ -460,7 +462,7 @@ async function purchase(
   await supabaseAdmin
     .from("orders")
     .update({
-      status: fromManual > 0 ? "processing" : "completed",
+      status: manualDelivery || fromManual > 0 ? "processing" : "completed",
       delivered_codes: codeValues,
     })
     .eq("id", order!.id);
@@ -496,7 +498,10 @@ async function purchase(
   });
 
 
-  const rows = await contactRows(lang, order?.order_no as number);
+  const rows =
+    manualDelivery || fromManual > 0
+      ? await contactRows(lang, order?.order_no as number)
+      : [];
 
   return {
     text: [
@@ -506,7 +511,9 @@ async function purchase(
       ``,
       codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
       ...codeValues.map((c) => `<code>${c}</code>`),
-      fromManual > 0 ? `⏳ ${fromManual} item(s) will be delivered manually within minutes.` : "",
+      manualDelivery || fromManual > 0
+        ? `⏳ ${manualDelivery ? "This product is delivered manually" : `${fromManual} item(s) will be delivered manually`} — message us below and we'll deliver within minutes.`
+        : "",
       rows.length ? `\n📩 ${t(lang, "contact_after_order")}` : "",
       ``,
       `💰 ${t(lang, "new_balance")}: <b>${money(balanceAfter)}</b>`,
