@@ -159,6 +159,7 @@ export type ProductInput = {
   low_stock_threshold: number;
   warranty: string;
   delivery_type: string;
+  force_out_of_stock?: boolean;
   sort_order: number;
   points_price?: number | null;
 };
@@ -223,6 +224,7 @@ export async function saveProduct(input: ProductInput) {
     low_stock_threshold: Math.max(0, Math.trunc(input.low_stock_threshold ?? 3)),
     warranty: input.warranty || null,
     delivery_type: input.delivery_type || "auto",
+    force_out_of_stock: input.force_out_of_stock ?? false,
     sort_order: Math.trunc(input.sort_order ?? 0),
     points_price: input.points_price ?? null,
   };
@@ -245,6 +247,21 @@ export async function saveProduct(input: ProductInput) {
     }));
   }
   return { id: data.id, announced };
+}
+
+export async function setProductFlags(
+  id: string,
+  patch: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean },
+) {
+  const payload: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean } = {};
+  if (typeof patch.force_out_of_stock === "boolean")
+    payload.force_out_of_stock = patch.force_out_of_stock;
+  if (patch.delivery_type) payload.delivery_type = patch.delivery_type === "manual" ? "manual" : "auto";
+  if (typeof patch.is_active === "boolean") payload.is_active = patch.is_active;
+  if (!Object.keys(payload).length) return { ok: true };
+  const { error } = await supabaseAdmin.from("products").update(payload).eq("id", id);
+  if (error) throw error;
+  return { ok: true };
 }
 
 export async function removeProduct(id: string) {

@@ -81,12 +81,28 @@ export const upsertProduct = createServerFn({ method: "POST" })
       low_stock_threshold: number;
       warranty: string;
       delivery_type: string;
+      force_out_of_stock?: boolean;
       sort_order: number;
     }) => data,
   )
   .handler(async ({ data }) => {
     const { saveProduct } = await import("./admin.server");
     return saveProduct(data);
+  });
+
+export const updateProductFlags = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      id: string;
+      force_out_of_stock?: boolean;
+      delivery_type?: string;
+      is_active?: boolean;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const { setProductFlags } = await import("./admin.server");
+    const { id, ...patch } = data;
+    return setProductFlags(id, patch);
   });
 
 export const deleteProduct = createServerFn({ method: "POST" })

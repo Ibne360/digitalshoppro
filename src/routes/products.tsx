@@ -7,6 +7,7 @@ import {
   announceProductToUsers,
   deleteProduct,
   getProducts,
+  updateProductFlags,
   upsertProduct,
 } from "@/lib/admin.functions";
 import { AdminShell } from "@/components/admin-shell";
@@ -46,6 +47,7 @@ type Form = {
   low_stock_threshold: number;
   warranty: string;
   delivery_type: string;
+  force_out_of_stock: boolean;
   sort_order: number;
 };
 
@@ -60,6 +62,7 @@ const EMPTY: Form = {
   low_stock_threshold: 3,
   warranty: "",
   delivery_type: "auto",
+  force_out_of_stock: false,
   sort_order: 0,
 };
 
@@ -69,6 +72,7 @@ function ProductsPage() {
   const remove = useServerFn(deleteProduct);
   const addCodes = useServerFn(addProductCodes);
   const announce = useServerFn(announceProductToUsers);
+  const setFlags = useServerFn(updateProductFlags);
   const qc = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
 
@@ -80,6 +84,16 @@ function ProductsPage() {
   const announceMutation = useMutation({
     mutationFn: (vars: { productId: string; added?: number }) => announce({ data: vars }),
     onSuccess: (res: any) => toast.success(`Notification sent to ${res.sent} users`),
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const flagsMutation = useMutation({
+    mutationFn: (vars: {
+      id: string;
+      force_out_of_stock?: boolean;
+      delivery_type?: string;
+    }) => setFlags({ data: vars }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -127,8 +141,10 @@ function ProductsPage() {
           <div className="divide-y divide-border">
             {products.map((p: any) => {
               const threshold = Number(p.low_stock_threshold ?? 3);
+              const forcedOut = Boolean(p.force_out_of_stock);
+              const shownStock = forcedOut ? 0 : p.stock;
               const tone =
-                p.stock <= 0
+                shownStock <= 0
                   ? "bg-destructive/15 text-destructive"
                   : p.stock <= threshold
                     ? "bg-muted text-muted-foreground"
@@ -150,7 +166,7 @@ function ProductsPage() {
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-sm">{Number(p.price).toFixed(2)}</span>
                       <Badge className={tone}>
-                        {p.stock > 0 ? `stock ${p.stock}` : "out of stock"}
+                        {shownStock > 0 ? `stock ${shownStock}` : "out of stock"}
                       </Badge>
                       <Button
                         size="sm"
@@ -158,6 +174,7 @@ function ProductsPage() {
                         onClick={() =>
                           setForm({
                             id: p.id,
+                            force_out_of_stock: Boolean(p.force_out_of_stock),
                             name: p.name,
                             emoji: p.emoji,
                             description: p.description ?? "",
@@ -191,6 +208,32 @@ function ProductsPage() {
                         Delete
                       </Button>
                     </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-5">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch
+                        checked={!forcedOut}
+                        onCheckedChange={(v) =>
+                          flagsMutation.mutate({ id: p.id, force_out_of_stock: !v })
+                        }
+                      />
+                      <span className={forcedOut ? "text-destructive" : "text-success"}>
+                        {forcedOut ? "Shown as out of stock" : "Shown as in stock"}
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch
+                        checked={(p.delivery_type ?? "auto") === "manual"}
+                        onCheckedChange={(v) =>
+                          flagsMutation.mutate({ id: p.id, delivery_type: v ? "manual" : "auto" })
+                        }
+                      />
+                      <span className="text-muted-foreground">
+                        {(p.delivery_type ?? "auto") === "manual"
+                          ? "Manual delivery (contact buttons)"
+                          : "Auto delivery (codes)"}
+                      </span>
+                    </label>
                   </div>
                   <CodeAdder onAdd={(codes) => codesMutation.mutate({ productId: p.id, codes })} />
                 </div>
@@ -285,6 +328,13 @@ function ProductsPage() {
             <Switch
               checked={form.delivery_type === "auto"}
               onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+            <span className="text-sm">Show as out of stock</span>
+            <Switch
+              checked={form.force_out_of_stock}
+              onCheckedChange={(v) => setForm({ ...form, force_out_of_stock: v })}
             />
           </div>
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
