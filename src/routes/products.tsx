@@ -270,6 +270,8 @@ function ProductsPage() {
                   {p.shared_delivery ? (
                     <SharedContent
                       initial={p.shared_content ?? ""}
+                      name={`${p.emoji ?? ""} ${p.name}`.trim()}
+                      price={Number(p.price)}
                       saving={flagsMutation.isPending}
                       onSave={(content) =>
                         flagsMutation.mutate({ id: p.id, shared_content: content })
@@ -417,6 +419,11 @@ function ProductsPage() {
                   placeholder={"Free method post…\nStep 1: …\nStep 2: …"}
                   rows={6}
                 />
+                <BotPreview
+                  name={form.name}
+                  price={Number(form.price)}
+                  content={form.shared_content}
+                />
               </>
             ) : null}
           </div>
@@ -459,13 +466,58 @@ function ProductsPage() {
   );
 }
 
+function BotPreview({
+  name,
+  price,
+  content,
+}: {
+  name: string;
+  price: number;
+  content: string;
+}) {
+  const body = content.trim();
+  return (
+    <div className="rounded-xl border border-border bg-[#0f1720] p-3">
+      <p className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+        Live preview — what the user receives
+      </p>
+      <div className="max-w-md rounded-2xl rounded-tl-sm bg-[#1b2733] px-3 py-2 font-mono text-[13px] leading-relaxed text-foreground">
+        <div>
+          ✅ <b>Order completed</b> #1024
+        </div>
+        <div>{name || "Product name"}</div>
+        <div>
+          Paid: <b>{price > 0 ? `$${price.toFixed(2)}` : "🎁 FREE"}</b>
+        </div>
+        <div className="h-3" />
+        <div>🔑 Your items:</div>
+        <div className="h-3" />
+        <div className="whitespace-pre-wrap break-words">
+          {body || "…your shared content shows here…"}
+        </div>
+        <div className="h-3" />
+        <div>
+          💰 New balance: <b>$0.00</b>
+        </div>
+        <div className="mt-2 rounded-lg bg-[#243447] px-2 py-1 text-center text-xs">
+          ⬅️ Products
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SharedContent({
   initial,
   saving,
+  name,
+  price,
   onSave,
 }: {
   initial: string;
   saving: boolean;
+  name: string;
+  price: number;
   onSave: (content: string) => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -480,6 +532,7 @@ function SharedContent({
         rows={6}
         placeholder={"Write the post everyone will receive…"}
       />
+      <BotPreview name={name} price={price} content={value} />
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={saving} onClick={() => onSave(value)}>
           Save shared content
