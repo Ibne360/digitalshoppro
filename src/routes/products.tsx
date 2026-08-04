@@ -437,12 +437,12 @@ function DeliveryStock({
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Item #{idx + 1}</span>
               <div className="flex gap-1">
-                {editing?.id === item.id ? (
+                {editing && editing.id === item.id ? (
                   <>
                     <Button
                       size="sm"
                       onClick={() =>
-                        saveMutation.mutate({ id: item.id, content: editing.text })
+                        saveMutation.mutate({ id: item.id, content: editing!.text })
                       }
                     >
                       Save
@@ -472,7 +472,7 @@ function DeliveryStock({
                 )}
               </div>
             </div>
-            {editing?.id === item.id ? (
+            {editing && editing.id === item.id ? (
               <Textarea
                 rows={8}
                 value={editing.text}
