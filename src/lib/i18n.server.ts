@@ -92,6 +92,10 @@ const en: Dict = {
   choose_language: "Choose your language:",
   language_set: "Language updated.",
   commission_received: "You earned <b>{amount} USDT</b> referral commission!",
+  contact_after_order: "Message us to receive your delivery:",
+  contact_telegram_btn: "💬 Message on Telegram",
+  contact_whatsapp_btn: "🟩 Message on WhatsApp",
+
   help:
     "Commands:\n/start — main menu\n/products — browse store\n/wallet — wallet & top-up\n/orders — purchase history\n/refer — refer & earn\n/support — get help\n/language — change language",
 };
