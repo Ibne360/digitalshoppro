@@ -328,7 +328,7 @@ async function productDetail(productId: string, lang: Lang) {
     .trim();
   // Telegram blockquote = the highlighted "quoted" description block.
   const description = descLines
-    ? `<blockquote>💬 <b>${t(lang, "description") || "Description"}:</b>\n${descLines}</blockquote>`
+    ? `<blockquote>💬 <b>Description:</b>\n${descLines}</blockquote>`
     : "";
 
   const text = [
