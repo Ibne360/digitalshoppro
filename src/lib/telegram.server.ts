@@ -1,30 +1,25 @@
 /**
- * Telegram Bot API helpers routed through the Lovable connector gateway.
+ * Telegram Bot API helpers.
  * Server-only.
  */
-
-const GATEWAY_URL = "https://connector-gateway.lovable.dev/telegram";
 
 export type InlineButton = { text: string; callback_data?: string; url?: string };
 
 function keys() {
-  const lovableKey = process.env.LOVABLE_API_KEY;
   const telegramKey = process.env.TELEGRAM_API_KEY;
-  if (!lovableKey) throw new Error("LOVABLE_API_KEY is not configured");
   if (!telegramKey) throw new Error("TELEGRAM_API_KEY is not configured");
-  return { lovableKey, telegramKey };
+  return { telegramKey };
 }
 
 export async function telegramCall<T = any>(
   method: string,
   body: Record<string, unknown>,
 ): Promise<T> {
-  const { lovableKey, telegramKey } = keys();
-  const response = await fetch(`${GATEWAY_URL}/${method}`, {
+  const { telegramKey } = keys();
+  // A direct server-side call removes the extra gateway hop from every tap.
+  const response = await fetch(`https://api.telegram.org/bot${telegramKey}/${method}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${lovableKey}`,
-      "X-Connection-Api-Key": telegramKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
