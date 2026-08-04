@@ -583,7 +583,11 @@ async function purchase(
       `${t(lang, "paid")}: <b>${money(total)}</b>`,
       ``,
       codeValues.length ? `🔑 ${t(lang, "your_items")}:` : "",
-      ...codeValues.map((c) => `<code>${c}</code>`),
+      ...codeValues.map((c) =>
+        c.includes("\n")
+          ? `\n${escapeHtml(c.trim())}\n`
+          : `<code>${escapeHtml(c.trim())}</code>`,
+      ),
       manualDelivery || fromManual > 0
         ? `⏳ ${manualDelivery ? "This product is delivered manually" : `${fromManual} item(s) will be delivered manually`} — message us below and we'll deliver within minutes.`
         : "",
@@ -756,10 +760,55 @@ async function referView(user: BotUser, botUsername: string, lang: Lang) {
   };
 }
 
-function supportView(lang: Lang) {
+function escapeHtml(v: string) {
+  return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Pre-filled direct-contact buttons for support (Telegram + WhatsApp). */
+async function supportContactRows(
+  lang: Lang,
+  user: BotUser,
+  ctx?: { topic?: string; message?: string },
+): Promise<InlineButton[][]> {
+  const rows: InlineButton[][] = [];
+  const tg = (await setting("contact_telegram_username", "")).trim().replace(/^@/, "");
+  const waEnabled = (await setting("contact_whatsapp_enabled", "on")).trim().toLowerCase() !== "off";
+  const wa = (await setting("contact_whatsapp_number", "")).replace(/[^\d]/g, "");
+  const u = user as any;
+  const who = [u?.first_name, u?.username ? `@${u.username}` : null].filter(Boolean).join(" ");
+  const note = [
+    `Hi, I need support 🙏`,
+    ``,
+    ctx?.topic ? `🎫 Topic: ${SUPPORT_TOPICS[ctx.topic]?.en ?? ctx.topic}` : "",
+    ctx?.message ? `📝 Issue: ${ctx.message}` : "",
+    ``,
+    who ? `👤 ${who}` : "",
+    `🆔 Telegram ID: ${user.telegram_id}`,
+    `💰 Wallet: ${Number(user.balance).toFixed(2)} USDT`,
+    `🕒 ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+  ]
+    .filter((l) => l !== "")
+    .join("\n")
+    .slice(0, 900);
+
+  if (tg) {
+    rows.push([
+      { text: t(lang, "contact_telegram_btn"), url: `https://t.me/${tg}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  if (waEnabled && wa) {
+    rows.push([
+      { text: t(lang, "contact_whatsapp_btn"), url: `https://wa.me/${wa}?text=${encodeURIComponent(note)}` },
+    ]);
+  }
+  return rows;
+}
+
+async function supportView(lang: Lang, user: BotUser) {
   const rows: InlineButton[][] = Object.entries(SUPPORT_TOPICS).map(([k, v]) => [
     { text: v[lang] ?? v.en, callback_data: `sup:${k}` },
   ]);
+  rows.push(...(await supportContactRows(lang, user)));
   rows.push([{ text: `📋 ${t(lang, "my_tickets")}`, callback_data: "tickets" }]);
   rows.push([{ text: `⬅️ ${t(lang, "back")}`, callback_data: "menu" }]);
   return {
@@ -898,7 +947,7 @@ export async function handleUpdate(update: any) {
       return show(v.text, v.rows);
     }
     if (data === "support") {
-      const v = supportView(lang);
+      const v = await supportView(lang, user);
       return show(v.text, v.rows);
     }
     if (data === "lang") {
@@ -994,7 +1043,7 @@ export async function handleUpdate(update: any) {
     return reply(chatId, v.text, v.rows);
   }
   if (text.startsWith("/support") || matches("support")) {
-    const v = supportView(lang);
+    const v = await supportView(lang, user);
     return reply(chatId, v.text, v.rows);
   }
   if (text.startsWith("/language") || matches("language")) {
@@ -1100,7 +1149,20 @@ export async function handleUpdate(update: any) {
       topic: state.topic ?? "other",
       message: text,
     });
-    return reply(chatId, `🎫 ${t(lang, "ticket_created")}`, mainMenuRows(lang));
+    const supRows = await supportContactRows(lang, user, {
+      topic: state.topic ?? "other",
+      message: text,
+    });
+    return reply(
+      chatId,
+      [
+        `🎫 ${t(lang, "ticket_created")}`,
+        supRows.length ? `\n📩 ${t(lang, "contact_after_order")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      supRows.length ? [...supRows, ...mainMenuRows(lang)] : mainMenuRows(lang),
+    );
   }
 
   return reply(chatId, await mainMenuText(user, lang), mainMenuRows(lang));

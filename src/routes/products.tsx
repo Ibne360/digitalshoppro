@@ -6,7 +6,10 @@ import {
   addProductCodes,
   announceProductToUsers,
   deleteProduct,
+  deleteDeliveryItem,
+  getDeliveryItems,
   getProducts,
+  saveDeliveryItem,
   updateProductFlags,
   upsertProduct,
 } from "@/lib/admin.functions";
@@ -235,7 +238,10 @@ function ProductsPage() {
                       </span>
                     </label>
                   </div>
-                  <CodeAdder onAdd={(codes) => codesMutation.mutate({ productId: p.id, codes })} />
+                  <DeliveryStock
+                    productId={p.id}
+                    onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
+                  />
                 </div>
               );
             })}
@@ -359,40 +365,162 @@ function ProductsPage() {
   );
 }
 
-function CodeAdder({ onAdd }: { onAdd: (codes: string[]) => void }) {
-  const [value, setValue] = useState("");
+function DeliveryStock({
+  productId,
+  onAdd,
+}: {
+  productId: string;
+  onAdd: (items: string[]) => void;
+}) {
+  const list = useServerFn(getDeliveryItems);
+  const del = useServerFn(deleteDeliveryItem);
+  const save = useServerFn(saveDeliveryItem);
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+
+  const { data: items = [] } = useQuery({
+    queryKey: ["delivery-items", productId],
+    queryFn: () => list({ data: { productId } }),
+    enabled: open,
+  });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["delivery-items", productId] });
+    qc.invalidateQueries({ queryKey: ["products"] });
+  };
+
+  const delMutation = useMutation({
+    mutationFn: (id: string) => del({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Delivery item removed");
+      refresh();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: (vars: { id: string; content: string }) => save({ data: vars }),
+    onSuccess: () => {
+      toast.success("Delivery item updated");
+      setEditing(null);
+      refresh();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   if (!open) {
     return (
       <Button variant="ghost" size="sm" className="mt-2 px-0" onClick={() => setOpen(true)}>
-        + Add stock codes
+        📄 Delivery content ({"manage posts"})
       </Button>
     );
   }
 
   return (
-    <div className="mt-3 space-y-2">
-      <Textarea
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="One code or link per line"
-        rows={3}
-      />
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          onClick={() => {
-            onAdd(value.split("\n"));
-            setValue("");
-            setOpen(false);
-          }}
-        >
-          Add to stock
+    <div className="mt-3 space-y-3 rounded-lg border border-border p-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium">Delivery content</p>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+          Close
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        One entry = one delivery. Write the full post the buyer should receive (login details,
+        instructions, links, warranty…). Multi-line is fine — it is sent exactly as written.
+      </p>
+
+      <div className="space-y-2">
+        {items.map((item: any, idx: number) => (
+          <div key={item.id} className="rounded-lg bg-muted/40 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">Item #{idx + 1}</span>
+              <div className="flex gap-1">
+                {editing && editing.id === item.id ? (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        saveMutation.mutate({ id: item.id, content: editing!.text })
+                      }
+                    >
+                      Save
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditing({ id: item.id, text: item.code })}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => delMutation.mutate(item.id)}
+                    >
+                      Delete
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+            {editing && editing.id === item.id ? (
+              <Textarea
+                rows={8}
+                value={editing.text}
+                onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
+              />
+            ) : (
+              <pre className="whitespace-pre-wrap font-sans text-sm">{item.code}</pre>
+            )}
+          </div>
+        ))}
+        {!items.length ? (
+          <p className="text-xs text-muted-foreground">No delivery content yet.</p>
+        ) : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-xs text-muted-foreground">New delivery post</Label>
+        <Textarea
+          rows={6}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={"🎓 Lovable AI Pro — 1 Year\n\nEmail: user@mail.com\nPassword: ******\n\n⚠️ Do not change the password.\n🛡 Warranty: 14 days"}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            disabled={!draft.trim()}
+            onClick={() => {
+              onAdd([draft]);
+              setDraft("");
+              setTimeout(refresh, 400);
+            }}
+          >
+            Add as one delivery
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!draft.trim()}
+            onClick={() => {
+              onAdd(draft.split("\n"));
+              setDraft("");
+              setTimeout(refresh, 400);
+            }}
+          >
+            Add one per line (codes)
+          </Button>
+        </div>
       </div>
     </div>
   );

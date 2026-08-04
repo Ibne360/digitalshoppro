@@ -271,6 +271,38 @@ export async function removeProduct(id: string) {
   return { ok: true };
 }
 
+export async function listDeliveryItems(productId: string) {
+  const { data } = await supabaseAdmin
+    .from("product_codes")
+    .select("id, code, is_sold, created_at")
+    .eq("product_id", productId)
+    .eq("is_sold", false)
+    .order("created_at", { ascending: true });
+  return data ?? [];
+}
+
+export async function removeDeliveryItem(id: string) {
+  const { error } = await supabaseAdmin
+    .from("product_codes")
+    .delete()
+    .eq("id", id)
+    .eq("is_sold", false);
+  if (error) throw error;
+  return { ok: true };
+}
+
+export async function updateDeliveryItem(id: string, content: string) {
+  const value = content.trim();
+  if (!value) throw new Error("Content is empty");
+  const { error } = await supabaseAdmin
+    .from("product_codes")
+    .update({ code: value })
+    .eq("id", id)
+    .eq("is_sold", false);
+  if (error) throw error;
+  return { ok: true };
+}
+
 export async function addCodes(productId: string, codes: string[]) {
   const rows = codes
     .map((c) => c.trim())

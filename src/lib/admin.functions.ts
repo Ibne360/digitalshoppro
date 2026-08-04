@@ -131,6 +131,27 @@ export const addProductCodes = createServerFn({ method: "POST" })
     return addCodes(data.productId, data.codes);
   });
 
+export const getDeliveryItems = createServerFn({ method: "POST" })
+  .inputValidator((data: { productId: string }) => data)
+  .handler(async ({ data }) => {
+    const { listDeliveryItems } = await import("./admin.server");
+    return listDeliveryItems(data.productId);
+  });
+
+export const deleteDeliveryItem = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data }) => {
+    const { removeDeliveryItem } = await import("./admin.server");
+    return removeDeliveryItem(data.id);
+  });
+
+export const saveDeliveryItem = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: string; content: string }) => data)
+  .handler(async ({ data }) => {
+    const { updateDeliveryItem } = await import("./admin.server");
+    return updateDeliveryItem(data.id, data.content);
+  });
+
 export const announceProductToUsers = createServerFn({ method: "POST" })
   .inputValidator((data: { productId: string; added?: number }) => data)
   .handler(async ({ data }) => {
