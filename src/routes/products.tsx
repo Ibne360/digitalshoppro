@@ -91,6 +91,15 @@ function ProductsPage() {
     queryFn: () => fetchProducts(),
   });
 
+  // Which product rows are expanded (collapsed by default for easy browsing).
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggleRow = (id: string) => setExpanded((s) => ({ ...s, [id]: !s[id] }));
+  const expandAll = () =>
+    setExpanded(Object.fromEntries((products as any[]).map((p) => [p.id, true])));
+  const collapseAll = () => setExpanded({});
+
+
+
   const categories = Array.from(
     new Set(
       (products as any[])
