@@ -369,11 +369,20 @@ export function normalizeLang(code?: string | null): Lang {
   return (c in DICTS ? c : DEFAULT_LANG) as Lang;
 }
 
+/** Admin-defined label overrides: "key" (all languages) or "lang:key". */
+let OVERRIDES: Record<string, string> = {};
+
+export function setLabelOverrides(map: Record<string, string>) {
+  OVERRIDES = map ?? {};
+}
+
 export function t(lang: Lang, key: string, vars?: Record<string, string | number>) {
-  const raw = DICTS[lang]?.[key] ?? en[key] ?? key;
+  const raw =
+    OVERRIDES[`${lang}:${key}`] ?? OVERRIDES[key] ?? DICTS[lang]?.[key] ?? en[key] ?? key;
   if (!vars) return raw;
   return Object.entries(vars).reduce(
     (acc, [k, v]) => acc.replaceAll(`{${k}}`, String(v)),
     raw,
   );
 }
+
