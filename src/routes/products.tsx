@@ -78,11 +78,20 @@ function ProductsPage() {
   const setFlags = useServerFn(updateProductFlags);
   const qc = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
+  const [newCategory, setNewCategory] = useState(false);
 
   const { data: products = [] } = useQuery({
     queryKey: ["products"],
     queryFn: () => fetchProducts(),
   });
+
+  const categories = Array.from(
+    new Set(
+      (products as any[])
+        .map((p) => String(p.category || "").trim())
+        .filter(Boolean),
+    ),
+  ).sort();
 
   const announceMutation = useMutation({
     mutationFn: (vars: { productId: string; added?: number }) => announce({ data: vars }),
