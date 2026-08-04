@@ -344,13 +344,68 @@ async function payReferralCommission(buyer: BotUser, total: number) {
 
 type PurchaseResult = { text: string; rows?: InlineButton[][] };
 
+type ContactDetails = {
+  orderNo?: number | string;
+  productName?: string;
+  quantity?: number;
+  unitPrice?: number;
+  total?: number;
+  payMethod?: string;
+  manualCount?: number;
+  user?: BotUser;
+};
+
+/** Builds the pre-filled message the buyer sends to the admin. */
+function contactNote(d: ContactDetails): string {
+  if (!d.orderNo && !d.productName) return "Hi, I need help with my order.";
+  const u = d.user as any;
+  const who = [u?.first_name, u?.username ? `@${u.username}` : null].filter(Boolean).join(" ");
+  const lines = [
+    `Hi! My order is paid — please deliver 🙏`,
+    ``,
+    d.orderNo ? `🧾 Order ID: #${d.orderNo}` : "",
+    d.productName ? `📦 Product: ${d.productName}` : "",
+    d.quantity ? `🔢 Quantity: ${d.quantity}` : "",
+    typeof d.unitPrice === "number" ? `🏷 Unit price: ${d.unitPrice.toFixed(2)} USDT` : "",
+    typeof d.total === "number" ? `💵 Paid: ${d.total.toFixed(2)} USDT` : "",
+    d.payMethod ? `💳 Payment: ${d.payMethod}` : "",
+    d.manualCount ? `🚚 Manual delivery: ${d.manualCount} item(s)` : "",
+    ``,
+    who ? `👤 Buyer: ${who}` : "",
+    d.user ? `🆔 Telegram ID: ${d.user.telegram_id}` : "",
+    `🕒 ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+  ];
+  return lines.filter((l) => l !== "").join("\n").slice(0, 900);
+}
+
+/** Reads how the buyer funded the wallet most recently. */
+async function lastDepositMethod(telegramId: number): Promise<string> {
+  const { data } = await supabaseAdmin
+    .from("transactions")
+    .select("method, kind, status")
+    .eq("telegram_id", telegramId)
+    .eq("kind", "deposit")
+    .eq("status", "completed")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const map: Record<string, string> = {
+    binance: "Binance Pay",
+    usdt: "USDT (BEP20)",
+    bkash: "bKash",
+    nagad: "Nagad",
+    admin: "Added by admin",
+  };
+  const m = String(data?.[0]?.method ?? "").toLowerCase();
+  return m ? `Wallet balance (funded via ${map[m] ?? m})` : "Wallet balance";
+}
+
 /** Contact buttons shown after a completed purchase (manual delivery). */
-async function contactRows(lang: Lang, orderNo?: number | string): Promise<InlineButton[][]> {
+async function contactRows(lang: Lang, details: ContactDetails): Promise<InlineButton[][]> {
   const rows: InlineButton[][] = [];
   const tg = (await setting("contact_telegram_username", "")).trim().replace(/^@/, "");
   const waEnabled = (await setting("contact_whatsapp_enabled", "on")).trim().toLowerCase() !== "off";
   const wa = (await setting("contact_whatsapp_number", "")).replace(/[^\d]/g, "");
-  const note = orderNo ? `Hi, my order #${orderNo} is paid. Please deliver.` : "Hi, I need my order.";
+  const note = contactNote(details);
 
   if (tg) {
     rows.push([
@@ -434,7 +489,16 @@ async function purchase(
         ``,
         `📩 ${t(lang, "contact_after_order")}`,
       ].join("\n"),
-      rows: await contactRows(lang, order?.order_no as number),
+      rows: await contactRows(lang, {
+        orderNo: order?.order_no as number,
+        productName: `${p.emoji ?? ""} ${p.name}`.trim(),
+        quantity,
+        unitPrice: Number(p.price),
+        total,
+        payMethod: await lastDepositMethod(user.telegram_id),
+        manualCount: quantity,
+        user,
+      }),
     };
 
   }
@@ -500,7 +564,16 @@ async function purchase(
 
   const rows =
     manualDelivery || fromManual > 0
-      ? await contactRows(lang, order?.order_no as number)
+      ? await contactRows(lang, {
+          orderNo: order?.order_no as number,
+          productName: `${p.emoji ?? ""} ${p.name}`.trim(),
+          quantity,
+          unitPrice: Number(p.price),
+          total,
+          payMethod: await lastDepositMethod(user.telegram_id),
+          manualCount: manualDelivery ? quantity : fromManual,
+          user,
+        })
       : [];
 
   return {
