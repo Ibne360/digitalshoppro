@@ -379,7 +379,7 @@ function contactNote(d: ContactDetails): string {
 }
 
 /** Reads how the buyer funded the wallet most recently. */
-async function lastDepositMethod(telegramId: number | string): Promise<string> {
+async function lastDepositMethod(telegramId: number): Promise<string> {
   const { data } = await supabaseAdmin
     .from("transactions")
     .select("method, kind, status")
