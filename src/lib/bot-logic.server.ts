@@ -1213,20 +1213,6 @@ export async function handleUpdate(update: any) {
     ]);
   }
 
-  if (state.awaiting === "proof") {
-    await setState(user.telegram_id, {});
-    await supabaseAdmin.from("transactions").insert({
-      telegram_id: user.telegram_id,
-      amount: state.amount ?? 0,
-      kind: "deposit",
-      method: state.method ?? "manual",
-      status: "pending",
-      reference: text.slice(0, 200),
-      sender_info: text.slice(0, 200),
-      note: "Manual payment proof from bot",
-    });
-    return reply(chatId, `🧾 ${t(lang, "topup_pending")}`, mainMenuRows(lang));
-  }
 
   if (state.awaiting === "support") {
     await setState(user.telegram_id, {});
