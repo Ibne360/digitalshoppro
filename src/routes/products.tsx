@@ -459,6 +459,39 @@ function ProductsPage() {
   );
 }
 
+function SharedContent({
+  initial,
+  saving,
+  onSave,
+}: {
+  initial: string;
+  saving: boolean;
+  onSave: (content: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+      <Label className="text-xs text-muted-foreground">
+        Shared content — this exact post is delivered instantly to everyone who buys/claims it
+      </Label>
+      <Textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        rows={6}
+        placeholder={"Write the post everyone will receive…"}
+      />
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={saving} onClick={() => onSave(value)}>
+          Save shared content
+        </Button>
+        {!initial ? (
+          <span className="text-xs text-destructive">Empty — buyers get nothing yet</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function DeliveryStock({
   productId,
   onAdd,
