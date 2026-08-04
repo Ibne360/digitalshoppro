@@ -479,8 +479,11 @@ function ProductsPage() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={() => saveMutation.mutate()} disabled={!form.name}>
-              Save
+            <Button
+              onClick={() => saveMutation.mutate()}
+              disabled={!form.name || saveMutation.isPending}
+            >
+              {saveMutation.isPending ? "Saving…" : "Save"}
             </Button>
             <Button variant="ghost" onClick={() => setForm(EMPTY)}>
               Clear
