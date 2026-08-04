@@ -1052,6 +1052,17 @@ export async function handleUpdate(update: any) {
         return show(t(lang, "product_not_found"), [
           [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "products" }],
         ]);
+      if (v.photo) {
+        // A photo cannot replace a text message — send a fresh photo card instead.
+        try {
+          await sendPhoto(chatId, v.photo, v.caption, v.rows);
+          logMessage(chatId, "out", v.caption.replace(/<[^>]+>/g, ""));
+          if (messageId) await deleteMessage(chatId, messageId).catch(() => {});
+          return;
+        } catch (e) {
+          console.error("sendPhoto failed, falling back to text", e);
+        }
+      }
       return show(v.text, v.rows);
     }
     if (data.startsWith("buy:")) {
