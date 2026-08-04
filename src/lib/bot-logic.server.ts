@@ -407,15 +407,18 @@ async function purchase(
     .single();
 
   if (Number(user.balance) < total) {
-    return [
-      `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
-      `${p.emoji} ${p.name} × ${quantity}`,
-      `${t(lang, "total")}: <b>${money(total)}</b>`,
-      ``,
-      `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
-      t(lang, "topup_hint"),
-    ].join("\n");
+    return {
+      text: [
+        `🧾 <b>${t(lang, "order_created")}</b> #${order?.order_no}`,
+        `${p.emoji} ${p.name} × ${quantity}`,
+        `${t(lang, "total")}: <b>${money(total)}</b>`,
+        ``,
+        `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
+        t(lang, "topup_hint"),
+      ].join("\n"),
+    };
   }
+
 
   if (available < quantity) {
     await supabaseAdmin.from("orders").update({ status: "preorder" }).eq("id", order!.id);
