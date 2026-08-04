@@ -292,6 +292,7 @@ export type Database = {
           delivery_type: string
           description: string | null
           emoji: string
+          force_out_of_stock: boolean
           id: string
           is_active: boolean
           is_preorder: boolean
@@ -311,6 +312,7 @@ export type Database = {
           delivery_type?: string
           description?: string | null
           emoji?: string
+          force_out_of_stock?: boolean
           id?: string
           is_active?: boolean
           is_preorder?: boolean
@@ -330,6 +332,7 @@ export type Database = {
           delivery_type?: string
           description?: string | null
           emoji?: string
+          force_out_of_stock?: boolean
           id?: string
           is_active?: boolean
           is_preorder?: boolean

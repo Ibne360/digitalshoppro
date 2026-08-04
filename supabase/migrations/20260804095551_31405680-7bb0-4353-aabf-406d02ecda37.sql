@@ -1,0 +1,1 @@
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS force_out_of_stock boolean NOT NULL DEFAULT false;
