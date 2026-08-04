@@ -73,17 +73,15 @@ export function clearBotCaches() {
 }
 
 /** Runs background work without blocking the reply to the user. */
-function background(promise: Promise<unknown>) {
-  void promise.catch(() => undefined);
+function background(promise: PromiseLike<unknown>) {
+  // Supabase query builders are thenable but have no `.catch`, so wrap first.
+  void Promise.resolve(promise).catch(() => undefined);
 }
 
 /** Waits at most `ms` for slow external work, then continues (work keeps running). */
-async function raceTimeout(promise: Promise<unknown>, ms: number) {
-  background(promise);
-  await Promise.race([
-    promise.catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, ms)),
-  ]);
+async function raceTimeout(promise: PromiseLike<unknown>, ms: number) {
+  const settled = Promise.resolve(promise).catch(() => undefined);
+  await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
 function logMessage(
