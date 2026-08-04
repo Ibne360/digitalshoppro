@@ -91,6 +91,15 @@ function ProductsPage() {
     queryFn: () => fetchProducts(),
   });
 
+  // Which product rows are expanded (collapsed by default for easy browsing).
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggleRow = (id: string) => setExpanded((s) => ({ ...s, [id]: !s[id] }));
+  const expandAll = () =>
+    setExpanded(Object.fromEntries((products as any[]).map((p) => [p.id, true])));
+  const collapseAll = () => setExpanded({});
+
+
+
   const categories = Array.from(
     new Set(
       (products as any[])
@@ -120,11 +129,15 @@ function ProductsPage() {
   const saveMutation = useMutation({
     mutationFn: () => save({ data: form }),
     onSuccess: (res: any) => {
-      toast.success(
-        res?.announced?.sent
-          ? `Product saved · notified ${res.announced.sent} users`
-          : "Product saved",
-      );
+      if (res?.duplicate) {
+        toast.info("This product is already saved — nothing was added again.");
+      } else {
+        toast.success(
+          res?.announced?.sent
+            ? `Product saved · notified ${res.announced.sent} users`
+            : "Product saved",
+        );
+      }
       setForm(EMPTY);
       qc.invalidateQueries({ queryKey: ["products"] });
     },
@@ -158,11 +171,26 @@ function ProductsPage() {
     >
       <div className="grid gap-4 lg:grid-cols-[1fr_400px]">
         <Card className="panel p-0">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3">
+            <p className="text-xs text-muted-foreground">
+              {products.length} products · tap a row to expand its delivery settings
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={expandAll}>
+                Expand all
+              </Button>
+              <Button size="sm" variant="ghost" onClick={collapseAll}>
+                Collapse all
+              </Button>
+            </div>
+          </div>
           <div className="divide-y divide-border">
             {products.map((p: any) => {
               const threshold = Number(p.low_stock_threshold ?? 3);
               const forcedOut = Boolean(p.force_out_of_stock);
               const shownStock = forcedOut ? 0 : p.stock;
+              const isOpen = Boolean(expanded[p.id]);
+              const sharedReady = Boolean(p.shared_delivery && (p.shared_content ?? "").trim());
               const tone =
                 shownStock <= 0
                   ? "bg-destructive/15 text-destructive"
@@ -172,21 +200,47 @@ function ProductsPage() {
               return (
                 <div key={p.id} className="px-5 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium">
-                        {p.emoji} {p.name}{" "}
-                        {!p.is_active ? (
-                          <Badge className="bg-muted text-muted-foreground">hidden</Badge>
-                        ) : null}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.category} · sold {p.sold_count} · order #{p.sort_order}
-                      </p>
+                    <div className="flex items-start gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-label={isOpen ? "Collapse product" : "Expand product"}
+                        onClick={() => toggleRow(p.id)}
+                        className="mt-0.5 rounded-md border border-border px-2 text-xs text-muted-foreground hover:bg-muted"
+                      >
+                        {isOpen ? "−" : "+"}
+                      </button>
+                      <div>
+                        <p className="font-medium">
+                          {p.emoji} {p.name}{" "}
+                          {!p.is_active ? (
+                            <Badge className="bg-muted text-muted-foreground">hidden</Badge>
+                          ) : null}
+                          {p.shared_delivery ? (
+                            <Badge
+                              className={
+                                sharedReady
+                                  ? "bg-success/15 text-success"
+                                  : "bg-destructive/15 text-destructive"
+                              }
+                            >
+                              {sharedReady ? "♾ shared ready" : "♾ shared empty"}
+                            </Badge>
+                          ) : null}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {p.category} · sold {p.sold_count} · order #{p.sort_order}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-sm">{Number(p.price).toFixed(2)}</span>
                       <Badge className={tone}>
-                        {shownStock > 0 ? `stock ${shownStock}` : "out of stock"}
+                        {p.shared_delivery
+                          ? "♾ unlimited"
+                          : shownStock > 0
+                            ? `stock ${shownStock}`
+                            : "out of stock"}
                       </Badge>
                       <Button
                         size="sm"
@@ -232,60 +286,69 @@ function ProductsPage() {
                       </Button>
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-5">
-                    <label className="flex items-center gap-2 text-sm">
-                      <Switch
-                        checked={!forcedOut}
-                        onCheckedChange={(v) =>
-                          flagsMutation.mutate({ id: p.id, force_out_of_stock: !v })
-                        }
-                      />
-                      <span className={forcedOut ? "text-destructive" : "text-success"}>
-                        {forcedOut ? "Shown as out of stock" : "Shown as in stock"}
-                      </span>
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Switch
-                        checked={(p.delivery_type ?? "auto") === "manual"}
-                        disabled={Boolean(p.shared_delivery)}
-                        onCheckedChange={(v) =>
-                          flagsMutation.mutate({ id: p.id, delivery_type: v ? "manual" : "auto" })
-                        }
-                      />
-                      <span className="text-muted-foreground">
-                        {(p.delivery_type ?? "auto") === "manual"
-                          ? "Manual delivery (contact buttons)"
-                          : "Auto delivery (codes)"}
-                      </span>
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Switch
-                        checked={Boolean(p.shared_delivery)}
-                        onCheckedChange={(v) =>
-                          flagsMutation.mutate({ id: p.id, shared_delivery: v })
-                        }
-                      />
-                      <span className="text-muted-foreground">
-                        ♾ Shared for everyone (unlimited, instant)
-                      </span>
-                    </label>
-                  </div>
-                  {p.shared_delivery ? (
-                    <SharedContent
-                      initial={p.shared_content ?? ""}
-                      name={`${p.emoji ?? ""} ${p.name}`.trim()}
-                      price={Number(p.price)}
-                      saving={flagsMutation.isPending}
-                      onSave={(content) =>
-                        flagsMutation.mutate({ id: p.id, shared_content: content })
-                      }
-                    />
-                  ) : (
-                    <DeliveryStock
-                      productId={p.id}
-                      onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
-                    />
-                  )}
+                  {isOpen ? (
+                    <>
+                      <div className="mt-3 flex flex-wrap items-center gap-5">
+                        <label className="flex items-center gap-2 text-sm">
+                          <Switch
+                            checked={!forcedOut}
+                            onCheckedChange={(v) =>
+                              flagsMutation.mutate({ id: p.id, force_out_of_stock: !v })
+                            }
+                          />
+                          <span className={forcedOut ? "text-destructive" : "text-success"}>
+                            {forcedOut ? "Shown as out of stock" : "Shown as in stock"}
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                          <Switch
+                            checked={(p.delivery_type ?? "auto") === "manual"}
+                            disabled={Boolean(p.shared_delivery)}
+                            onCheckedChange={(v) =>
+                              flagsMutation.mutate({
+                                id: p.id,
+                                delivery_type: v ? "manual" : "auto",
+                              })
+                            }
+                          />
+                          <span className="text-muted-foreground">
+                            {(p.delivery_type ?? "auto") === "manual"
+                              ? "Manual delivery (contact buttons)"
+                              : "Auto delivery (codes)"}
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                          <Switch
+                            checked={Boolean(p.shared_delivery)}
+                            onCheckedChange={(v) =>
+                              flagsMutation.mutate({ id: p.id, shared_delivery: v })
+                            }
+                          />
+                          <span className="text-muted-foreground">
+                            ♾ Shared for everyone (unlimited, instant)
+                          </span>
+                        </label>
+                      </div>
+                      {p.shared_delivery ? (
+                        <SharedContent
+                          initial={p.shared_content ?? ""}
+                          name={`${p.emoji ?? ""} ${p.name}`.trim()}
+                          price={Number(p.price)}
+                          saving={flagsMutation.isPending}
+                          onSave={(content) =>
+                            flagsMutation.mutate({ id: p.id, shared_content: content })
+                          }
+                        />
+                      ) : (
+                        <DeliveryStock
+                          productId={p.id}
+                          onAdd={(items) =>
+                            codesMutation.mutate({ productId: p.id, codes: items })
+                          }
+                        />
+                      )}
+                    </>
+                  ) : null}
                 </div>
               );
             })}
@@ -475,8 +538,11 @@ function ProductsPage() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={() => saveMutation.mutate()} disabled={!form.name}>
-              Save
+            <Button
+              onClick={() => saveMutation.mutate()}
+              disabled={!form.name || saveMutation.isPending}
+            >
+              {saveMutation.isPending ? "Saving…" : "Save"}
             </Button>
             <Button variant="ghost" onClick={() => setForm(EMPTY)}>
               Clear
