@@ -294,6 +294,7 @@ export type Database = {
           emoji: string
           force_out_of_stock: boolean
           id: string
+          image_url: string | null
           is_active: boolean
           is_preorder: boolean
           low_stock_threshold: number
@@ -316,6 +317,7 @@ export type Database = {
           emoji?: string
           force_out_of_stock?: boolean
           id?: string
+          image_url?: string | null
           is_active?: boolean
           is_preorder?: boolean
           low_stock_threshold?: number
@@ -338,6 +340,7 @@ export type Database = {
           emoji?: string
           force_out_of_stock?: boolean
           id?: string
+          image_url?: string | null
           is_active?: boolean
           is_preorder?: boolean
           low_stock_threshold?: number
