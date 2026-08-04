@@ -419,6 +419,11 @@ function ProductsPage() {
                   placeholder={"Free method post…\nStep 1: …\nStep 2: …"}
                   rows={6}
                 />
+                <BotPreview
+                  name={form.name}
+                  price={Number(form.price)}
+                  content={form.shared_content}
+                />
               </>
             ) : null}
           </div>
