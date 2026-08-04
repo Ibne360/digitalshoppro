@@ -782,10 +782,12 @@ export async function handleUpdate(update: any) {
     if (data.startsWith("buy:")) {
       const [, productId, qty] = data.split(":");
       const result = await purchase(user, productId, Math.max(1, parseInt(qty, 10) || 1), lang);
-      return show(result, [
+      return show(result.text, [
+        ...(result.rows ?? []),
         [{ text: `🛒 ${t(lang, "products")}`, callback_data: "products" }],
         [{ text: `🏠 ${t(lang, "menu")}`, callback_data: "menu" }],
       ]);
+
     }
     if (data === "wallet") {
       await reconcileBep20().catch(() => undefined);
