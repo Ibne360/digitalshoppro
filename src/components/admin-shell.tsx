@@ -11,8 +11,31 @@ import {
   Settings,
   MousePointerClick,
   Menu,
+  LogOut,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { lockSite } from "@/lib/gate.functions";
+
+function LockButton() {
+  const router = useRouter();
+  const lock = useServerFn(lockSite);
+  return (
+    <button
+      type="button"
+      aria-label="Lock console"
+      onClick={async () => {
+        await lock({});
+        await router.invalidate();
+        await router.navigate({ to: "/unlock" });
+      }}
+      className="ml-auto grid size-10 shrink-0 place-items-center rounded-lg border border-sidebar-border text-sidebar-foreground/80 hover:text-sidebar-foreground"
+    >
+      <LogOut className="size-4" />
+    </button>
+  );
+}
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -109,12 +132,14 @@ export function AdminShell({
           </SheetContent>
         </Sheet>
         <Brand />
+        <LockButton />
       </header>
 
       {/* Desktop sidebar */}
       <aside className="hidden border-sidebar-border bg-sidebar lg:block lg:min-h-screen lg:w-60 lg:shrink-0 lg:border-r">
-        <div className="px-5 py-5">
+        <div className="flex items-center gap-2 px-5 py-5">
           <Brand />
+          <LockButton />
         </div>
         <NavList />
       </aside>
