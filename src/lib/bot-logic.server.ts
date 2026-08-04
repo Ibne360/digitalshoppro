@@ -7,6 +7,8 @@ import {
   editMessage,
   replyKeyboard,
   sendMessage,
+  sendPhoto,
+  deleteMessage,
   type InlineButton,
 } from "./telegram.server";
 import { LANGS, SUPPORT_TOPICS, normalizeLang, t, type Lang } from "./i18n.server";
@@ -317,24 +319,30 @@ async function productDetail(productId: string, lang: Lang) {
   if (!p) return null;
   const stock = await stockOf(p);
   const tier = stockTier(stock, Number(p.low_stock_threshold ?? 3));
-  const description = (p.description ?? "")
+  const escape = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const descLines = (p.description ?? "")
     .split("\n")
-    .map((line: string) => (line.trim() ? `✦ ${line.trim().replace(/^[✦•\-*]\s*/, "")}` : ""))
-    .join("\n");
+    .map((line: string) => escape(line.trim()))
+    .join("\n")
+    .trim();
+  // Telegram blockquote = the highlighted "quoted" description block.
+  const description = descLines
+    ? `<blockquote>💬 <b>Description:</b>\n${descLines}</blockquote>`
+    : "";
 
   const text = [
-    `${p.emoji} <b>${p.name}</b>`,
-    `<i>${p.category}</i>`,
+    `${p.emoji} <b>${escape(p.name)}</b>`,
+    `<i>${escape(p.category ?? "")}</i>`,
     `━━━━━━━━━━━━━━`,
-    description,
-    p.warranty ? `\n🛡 ${t(lang, "warranty")}: <b>${p.warranty}</b>` : "",
-    ``,
     `💵 ${t(lang, "price")}: <b>${Number(p.price) <= 0 ? "🎁 FREE" : money(Number(p.price))}</b>`,
     p.shared_delivery
       ? `♾ ${t(lang, "stock")}: <b>Unlimited</b>`
       : `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
     `🔥 ${t(lang, "sold")}: <b>${p.sold_count}</b>`,
     `🚚 ${p.shared_delivery || p.delivery_type !== "manual" ? "Auto" : "Manual"} ⚡`,
+    description,
+    p.warranty ? `🛡 ${t(lang, "warranty")}: <b>${escape(p.warranty)}</b>` : "",
     ``,
     `${t(lang, "select_qty")}`,
   ]
@@ -350,7 +358,10 @@ async function productDetail(productId: string, lang: Lang) {
       { text: `⬅️ ${t(lang, "products")}`, callback_data: "products" },
     ],
   ];
-  return { text, rows };
+  const photo: string | null = (p.image_url ?? "").trim() || null;
+  // Photo captions are capped at 1024 characters by Telegram.
+  const caption = text.length > 1024 ? `${text.slice(0, 1000)}…` : text;
+  return { text, rows, photo, caption };
 }
 
 async function payReferralCommission(buyer: BotUser, total: number) {
@@ -1041,6 +1052,17 @@ export async function handleUpdate(update: any) {
         return show(t(lang, "product_not_found"), [
           [{ text: `⬅️ ${t(lang, "back")}`, callback_data: "products" }],
         ]);
+      if (v.photo) {
+        // A photo cannot replace a text message — send a fresh photo card instead.
+        try {
+          await sendPhoto(chatId, v.photo, v.caption, v.rows);
+          logMessage(chatId, "out", v.caption.replace(/<[^>]+>/g, ""));
+          if (messageId) await deleteMessage(chatId, messageId).catch(() => {});
+          return;
+        } catch (e) {
+          console.error("sendPhoto failed, falling back to text", e);
+        }
+      }
       return show(v.text, v.rows);
     }
     if (data.startsWith("buy:")) {
