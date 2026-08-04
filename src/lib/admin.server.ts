@@ -160,6 +160,8 @@ export type ProductInput = {
   warranty: string;
   delivery_type: string;
   force_out_of_stock?: boolean;
+  shared_delivery?: boolean;
+  shared_content?: string;
   sort_order: number;
   points_price?: number | null;
 };
@@ -225,6 +227,8 @@ export async function saveProduct(input: ProductInput) {
     warranty: input.warranty || null,
     delivery_type: input.delivery_type || "auto",
     force_out_of_stock: input.force_out_of_stock ?? false,
+    shared_delivery: input.shared_delivery ?? false,
+    shared_content: (input.shared_content ?? "").trim() || null,
     sort_order: Math.trunc(input.sort_order ?? 0),
     points_price: input.points_price ?? null,
   };
@@ -249,15 +253,31 @@ export async function saveProduct(input: ProductInput) {
   return { id: data.id, announced };
 }
 
-export async function setProductFlags(
-  id: string,
-  patch: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean },
-) {
-  const payload: { force_out_of_stock?: boolean; delivery_type?: string; is_active?: boolean } = {};
+type ProductFlagPatch = {
+  force_out_of_stock?: boolean;
+  delivery_type?: string;
+  is_active?: boolean;
+  shared_delivery?: boolean;
+  shared_content?: string;
+};
+
+export async function setProductFlags(id: string, patch: ProductFlagPatch) {
+  const payload: {
+    force_out_of_stock?: boolean;
+    delivery_type?: string;
+    is_active?: boolean;
+    shared_delivery?: boolean;
+    shared_content?: string | null;
+  } = {};
   if (typeof patch.force_out_of_stock === "boolean")
-    payload.force_out_of_stock = patch.force_out_of_stock;
-  if (patch.delivery_type) payload.delivery_type = patch.delivery_type === "manual" ? "manual" : "auto";
-  if (typeof patch.is_active === "boolean") payload.is_active = patch.is_active;
+    payload["force_out_of_stock"] = patch.force_out_of_stock;
+  if (patch.delivery_type)
+    payload["delivery_type"] = patch.delivery_type === "manual" ? "manual" : "auto";
+  if (typeof patch.is_active === "boolean") payload["is_active"] = patch.is_active;
+  if (typeof patch.shared_delivery === "boolean")
+    payload["shared_delivery"] = patch.shared_delivery;
+  if (typeof patch.shared_content === "string")
+    payload["shared_content"] = patch.shared_content.trim() || null;
   if (!Object.keys(payload).length) return { ok: true };
   const { error } = await supabaseAdmin.from("products").update(payload).eq("id", id);
   if (error) throw error;

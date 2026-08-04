@@ -82,6 +82,8 @@ export const upsertProduct = createServerFn({ method: "POST" })
       warranty: string;
       delivery_type: string;
       force_out_of_stock?: boolean;
+      shared_delivery?: boolean;
+      shared_content?: string;
       sort_order: number;
     }) => data,
   )
@@ -97,6 +99,8 @@ export const updateProductFlags = createServerFn({ method: "POST" })
       force_out_of_stock?: boolean;
       delivery_type?: string;
       is_active?: boolean;
+      shared_delivery?: boolean;
+      shared_content?: string;
     }) => data,
   )
   .handler(async ({ data }) => {

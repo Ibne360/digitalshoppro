@@ -51,6 +51,8 @@ type Form = {
   warranty: string;
   delivery_type: string;
   force_out_of_stock: boolean;
+  shared_delivery: boolean;
+  shared_content: string;
   sort_order: number;
 };
 
@@ -66,6 +68,8 @@ const EMPTY: Form = {
   warranty: "",
   delivery_type: "auto",
   force_out_of_stock: false,
+  shared_delivery: false,
+  shared_content: "",
   sort_order: 0,
 };
 
@@ -104,6 +108,8 @@ function ProductsPage() {
       id: string;
       force_out_of_stock?: boolean;
       delivery_type?: string;
+      shared_delivery?: boolean;
+      shared_content?: string;
     }) => setFlags({ data: vars }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
     onError: (e: Error) => toast.error(e.message),
@@ -187,6 +193,8 @@ function ProductsPage() {
                           setForm({
                             id: p.id,
                             force_out_of_stock: Boolean(p.force_out_of_stock),
+                            shared_delivery: Boolean(p.shared_delivery),
+                            shared_content: p.shared_content ?? "",
                             name: p.name,
                             emoji: p.emoji,
                             description: p.description ?? "",
@@ -236,6 +244,7 @@ function ProductsPage() {
                     <label className="flex items-center gap-2 text-sm">
                       <Switch
                         checked={(p.delivery_type ?? "auto") === "manual"}
+                        disabled={Boolean(p.shared_delivery)}
                         onCheckedChange={(v) =>
                           flagsMutation.mutate({ id: p.id, delivery_type: v ? "manual" : "auto" })
                         }
@@ -246,11 +255,32 @@ function ProductsPage() {
                           : "Auto delivery (codes)"}
                       </span>
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch
+                        checked={Boolean(p.shared_delivery)}
+                        onCheckedChange={(v) =>
+                          flagsMutation.mutate({ id: p.id, shared_delivery: v })
+                        }
+                      />
+                      <span className="text-muted-foreground">
+                        ♾ Shared for everyone (unlimited, instant)
+                      </span>
+                    </label>
                   </div>
-                  <DeliveryStock
-                    productId={p.id}
-                    onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
-                  />
+                  {p.shared_delivery ? (
+                    <SharedContent
+                      initial={p.shared_content ?? ""}
+                      saving={flagsMutation.isPending}
+                      onSave={(content) =>
+                        flagsMutation.mutate({ id: p.id, shared_content: content })
+                      }
+                    />
+                  ) : (
+                    <DeliveryStock
+                      productId={p.id}
+                      onAdd={(items) => codesMutation.mutate({ productId: p.id, codes: items })}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -368,13 +398,38 @@ function ProductsPage() {
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
-            <span className="text-sm">Auto delivery (codes)</span>
-            <Switch
-              checked={form.delivery_type === "auto"}
-              onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
-            />
+          <div className="space-y-2 rounded-lg border border-border px-3 py-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm">♾ Shared for everyone (unlimited, instant)</span>
+              <Switch
+                checked={form.shared_delivery}
+                onCheckedChange={(v) => setForm({ ...form, shared_delivery: v })}
+              />
+            </div>
+            {form.shared_delivery ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  One post delivered to every buyer — never runs out. Set price 0 to give it free.
+                </p>
+                <Textarea
+                  value={form.shared_content}
+                  onChange={(e) => setForm({ ...form, shared_content: e.target.value })}
+                  placeholder={"Free method post…\nStep 1: …\nStep 2: …"}
+                  rows={6}
+                />
+              </>
+            ) : null}
           </div>
+
+          {!form.shared_delivery ? (
+            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+              <span className="text-sm">Auto delivery (codes)</span>
+              <Switch
+                checked={form.delivery_type === "auto"}
+                onCheckedChange={(v) => setForm({ ...form, delivery_type: v ? "auto" : "manual" })}
+              />
+            </div>
+          ) : null}
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
             <span className="text-sm">Show as out of stock</span>
             <Switch
@@ -401,6 +456,39 @@ function ProductsPage() {
         </Card>
       </div>
     </AdminShell>
+  );
+}
+
+function SharedContent({
+  initial,
+  saving,
+  onSave,
+}: {
+  initial: string;
+  saving: boolean;
+  onSave: (content: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+      <Label className="text-xs text-muted-foreground">
+        Shared content — this exact post is delivered instantly to everyone who buys/claims it
+      </Label>
+      <Textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        rows={6}
+        placeholder={"Write the post everyone will receive…"}
+      />
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={saving} onClick={() => onSave(value)}>
+          Save shared content
+        </Button>
+        {!initial ? (
+          <span className="text-xs text-destructive">Empty — buyers get nothing yet</span>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

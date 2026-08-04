@@ -198,12 +198,13 @@ async function mainMenuText(user: BotUser, lang: Lang) {
 // ---------- products ----------
 
 async function stockOf(product: any) {
+  if (product.force_out_of_stock) return 0;
+  if (product.shared_delivery) return 9999;
   const { count } = await supabaseAdmin
     .from("product_codes")
     .select("id", { count: "exact", head: true })
     .eq("product_id", product.id)
     .eq("is_sold", false);
-  if (product.force_out_of_stock) return 0;
   return (count ?? 0) + Number(product.stock_quantity ?? 0);
 }
 
@@ -237,8 +238,14 @@ async function productListRows(lang: Lang): Promise<{ text: string; rows: Inline
 
   const rows: InlineButton[][] = enriched.map((e) => [
     {
-      text: `${e.dot} ${e.p.emoji} ${e.p.name} — $${Number(e.p.price).toFixed(2)} (${
-        e.stock > 0 ? `${t(lang, "stock")}: ${e.stock}` : t(lang, "out_of_stock")
+      text: `${e.dot} ${e.p.emoji} ${e.p.name} — ${
+        Number(e.p.price) <= 0 ? "🎁 FREE" : `$${Number(e.p.price).toFixed(2)}`
+      } (${
+        e.p.shared_delivery
+          ? "♾"
+          : e.stock > 0
+            ? `${t(lang, "stock")}: ${e.stock}`
+            : t(lang, "out_of_stock")
       })`,
       callback_data: `p:${e.p.id}`,
     },
@@ -277,10 +284,12 @@ async function productDetail(productId: string, lang: Lang) {
     description,
     p.warranty ? `\n🛡 ${t(lang, "warranty")}: <b>${p.warranty}</b>` : "",
     ``,
-    `💵 ${t(lang, "price")}: <b>${money(Number(p.price))}</b>`,
-    `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
+    `💵 ${t(lang, "price")}: <b>${Number(p.price) <= 0 ? "🎁 FREE" : money(Number(p.price))}</b>`,
+    p.shared_delivery
+      ? `♾ ${t(lang, "stock")}: <b>Unlimited</b>`
+      : `${tier.dot} ${t(lang, "stock")}: <b>${stock > 0 ? stock : t(lang, "out_of_stock")}</b>`,
     `🔥 ${t(lang, "sold")}: <b>${p.sold_count}</b>`,
-    `🚚 ${p.delivery_type === "manual" ? "Manual" : "Auto"} ⚡`,
+    `🚚 ${p.shared_delivery || p.delivery_type !== "manual" ? "Auto" : "Manual"} ⚡`,
     ``,
     `${t(lang, "select_qty")}`,
   ]
@@ -288,7 +297,9 @@ async function productDetail(productId: string, lang: Lang) {
     .join("\n");
 
   const rows: InlineButton[][] = [
-    [1, 2, 3, 5].map((q) => ({ text: `🛒 ${q}`, callback_data: `buy:${productId}:${q}` })),
+    p.shared_delivery
+      ? [{ text: `${Number(p.price) <= 0 ? "🎁 Get it free" : "🛒 Buy"}`, callback_data: `buy:${productId}:1` }]
+      : [1, 2, 3, 5].map((q) => ({ text: `🛒 ${q}`, callback_data: `buy:${productId}:${q}` })),
     [
       { text: `🔄 ${t(lang, "refresh")}`, callback_data: `p:${productId}` },
       { text: `⬅️ ${t(lang, "products")}`, callback_data: "products" },
@@ -433,8 +444,83 @@ async function purchase(
     .maybeSingle();
   if (!p) return { text: t(lang, "product_not_found") };
 
-
   const unit = Number(p.price);
+
+  // ---- shared delivery: one post for everyone, unlimited, instant ----
+  if (p.shared_delivery) {
+    if (p.force_out_of_stock) {
+      return { text: `⛔️ ${t(lang, "out_of_stock")}` };
+    }
+    const content = String(p.shared_content ?? "").trim();
+    if (!content) {
+      return { text: `⚠️ ${t(lang, "out_of_stock")}` };
+    }
+    const sharedTotal = unit; // always a single copy
+    if (Number(user.balance) < sharedTotal) {
+      return {
+        text: [
+          `${p.emoji} ${p.name}`,
+          `${t(lang, "total")}: <b>${money(sharedTotal)}</b>`,
+          ``,
+          `❌ ${t(lang, "not_enough_balance")} (${money(user.balance)}).`,
+          t(lang, "topup_hint"),
+        ].join("\n"),
+      };
+    }
+
+    const { data: sharedOrder } = await supabaseAdmin
+      .from("orders")
+      .insert({
+        telegram_id: user.telegram_id,
+        product_id: productId,
+        product_name: p.name,
+        quantity: 1,
+        unit_price: unit,
+        total: sharedTotal,
+        payment_method: "wallet",
+        status: "completed",
+        delivered_codes: [content],
+      })
+      .select("*")
+      .single();
+
+    const balanceLeft = Number(user.balance) - sharedTotal;
+    if (sharedTotal > 0) {
+      await supabaseAdmin
+        .from("bot_users")
+        .update({ balance: balanceLeft })
+        .eq("telegram_id", user.telegram_id);
+      await supabaseAdmin.from("transactions").insert({
+        telegram_id: user.telegram_id,
+        amount: -sharedTotal,
+        kind: "purchase",
+        method: "wallet",
+        note: `${p.name} × 1`,
+      });
+      await payReferralCommission(user, sharedTotal);
+    }
+
+    await supabaseAdmin
+      .from("products")
+      .update({ sold_count: (p.sold_count ?? 0) + 1 })
+      .eq("id", productId);
+
+    return {
+      text: [
+        `✅ <b>${t(lang, "order_completed")}</b> #${sharedOrder?.order_no}`,
+        `${p.emoji} ${p.name}`,
+        `${t(lang, "paid")}: <b>${sharedTotal > 0 ? money(sharedTotal) : "🎁 FREE"}</b>`,
+        ``,
+        `🔑 ${t(lang, "your_items")}:`,
+        ``,
+        escapeHtml(content),
+        ``,
+        `💰 ${t(lang, "new_balance")}: <b>${money(balanceLeft)}</b>`,
+      ].join("\n"),
+      rows: [[{ text: `⬅️ ${t(lang, "products")}`, callback_data: "products" }]],
+    };
+  }
+
   const total = unit * quantity;
 
   const { data: codes } = await supabaseAdmin
