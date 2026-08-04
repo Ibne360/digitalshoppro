@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as UsersRouteImport } from './routes/users'
+import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -26,6 +27,11 @@ import { Route as ApiPublicBinanceWebhookRouteImport } from './routes/api/public
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnlockRoute = UnlockRouteImport.update({
+  id: '/unlock',
+  path: '/unlock',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SupportRoute = SupportRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
+  '/unlock': typeof UnlockRoute
   '/users': typeof UsersRoute
   '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
   '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
+  '/unlock': typeof UnlockRoute
   '/users': typeof UsersRoute
   '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
   '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/support': typeof SupportRoute
+  '/unlock': typeof UnlockRoute
   '/users': typeof UsersRoute
   '/api/public/binance/webhook': typeof ApiPublicBinanceWebhookRoute
   '/api/public/payments/reconcile': typeof ApiPublicPaymentsReconcileRoute
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/support'
+    | '/unlock'
     | '/users'
     | '/api/public/binance/webhook'
     | '/api/public/payments/reconcile'
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/support'
+    | '/unlock'
     | '/users'
     | '/api/public/binance/webhook'
     | '/api/public/payments/reconcile'
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/support'
+    | '/unlock'
     | '/users'
     | '/api/public/binance/webhook'
     | '/api/public/payments/reconcile'
@@ -195,6 +207,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SupportRoute: typeof SupportRoute
+  UnlockRoute: typeof UnlockRoute
   UsersRoute: typeof UsersRoute
   ApiPublicBinanceWebhookRoute: typeof ApiPublicBinanceWebhookRoute
   ApiPublicPaymentsReconcileRoute: typeof ApiPublicPaymentsReconcileRoute
@@ -208,6 +221,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unlock': {
+      id: '/unlock'
+      path: '/unlock'
+      fullPath: '/unlock'
+      preLoaderRoute: typeof UnlockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/support': {
@@ -307,6 +327,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SupportRoute: SupportRoute,
+  UnlockRoute: UnlockRoute,
   UsersRoute: UsersRoute,
   ApiPublicBinanceWebhookRoute: ApiPublicBinanceWebhookRoute,
   ApiPublicPaymentsReconcileRoute: ApiPublicPaymentsReconcileRoute,
@@ -315,13 +336,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
