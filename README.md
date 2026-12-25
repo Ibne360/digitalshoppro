@@ -1,14 +1,18 @@
-# Welcome to your Lovable project
+# Telegram Bot Suite
+
+তুমি  টেলিগ্রাম বট ব্যাক এন্ড এবং এডমিন প্যানেল তৈরি করতে পারো
 
 This project was built with [Lovable](https://lovable.dev).
 
+**Live app**: https://digitalshoppro.lovable.app
+
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/1ea120b2-5e86-4448-ad52-ded23a954200).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +24,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
